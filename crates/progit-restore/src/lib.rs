@@ -10,6 +10,25 @@ use progit_core::platform::write_file_atomic;
 use progit_core::{ProGitError, Result};
 use progit_security::{decrypt_envelope, sha256_hex, SecretKey};
 use progit_vault::{validate_safe_relative_path, Vault};
+use zeroize::Zeroizing;
+
+/// Reject pre-existing symlink components along `destination_root / safe_rel`
+/// so restoration cannot be redirected outside the intended destination root.
+fn reject_symlink_components(destination_root: &Path, safe_rel: &str) -> Result<()> {
+    let mut current = destination_root.to_path_buf();
+    for component in safe_rel.split('/') {
+        current.push(component);
+        if let Ok(meta) = std::fs::symlink_metadata(&current) {
+            if meta.file_type().is_symlink() {
+                return Err(ProGitError::Validation(format!(
+                    "refusing to restore through symlink component '{}'",
+                    current.display()
+                )));
+            }
+        }
+    }
+    Ok(())
+}
 
 /// Summary returned after restoring a backup snapshot.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -42,7 +61,8 @@ pub fn restore_backup(
 
     for entry in &manifest.entries {
         let safe_rel = validate_safe_relative_path(&entry.relative_path)?;
-        let mut reconstructed = Vec::with_capacity(entry.size_bytes as usize);
+        reject_symlink_components(destination_root, &safe_rel)?;
+        let mut reconstructed = Zeroizing::new(Vec::with_capacity(entry.size_bytes as usize));
 
         for (idx, chunk_ref) in entry.chunks.iter().enumerate() {
             let obj_path = vault.object_path(&chunk_ref.object_id);

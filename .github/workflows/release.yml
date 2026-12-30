@@ -9,8 +9,8 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    name: Build pgh (${{ matrix.target }})
+  build-cli:
+    name: Build pgh CLI (${{ matrix.target }})
     strategy:
       fail-fast: false
       matrix:
@@ -32,7 +32,7 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: "1.96.0"
+          toolchain: "1.97.1"
           targets: ${{ matrix.target }}
 
       - name: Cache Cargo artifacts
@@ -44,7 +44,7 @@ jobs:
       - name: Smoke test binary
         run: target/${{ matrix.target }}/release/${{ matrix.bin }} --version
 
-      - name: Package binary and SHA-256 checksum (Unix)
+      - name: Package CLI binary and SHA-256 checksum (Unix)
         if: runner.os != 'Windows'
         run: |
           mkdir -p dist
@@ -52,7 +52,7 @@ jobs:
           cd dist
           shasum -a 256 pgh-${{ matrix.target }} > pgh-${{ matrix.target }}.sha256
 
-      - name: Package binary and SHA-256 checksum (Windows)
+      - name: Package CLI binary and SHA-256 checksum (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -62,24 +62,118 @@ jobs:
           $hash = (Get-FileHash -Algorithm SHA256 $out).Hash.ToLower()
           "$hash  pgh-${{ matrix.target }}.exe" | Set-Content "$out.sha256"
 
-      - name: Upload release artifacts
+      - name: Upload CLI release artifacts
         uses: actions/upload-artifact@v4
         with:
           name: pgh-${{ matrix.target }}
           path: dist/*
 
+  build-gui:
+    name: Build ProGit Desktop GUI (${{ matrix.label }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            label: linux-x86_64
+            bundles: "deb,appimage"
+          - os: macos-latest
+            label: macos-aarch64
+            bundles: "dmg"
+          - os: windows-latest
+            label: windows-x86_64
+            bundles: "msi,nsis"
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux Tauri dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libxdo-dev \
+            libssl-dev \
+            libgtk-3-dev
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.97.1"
+
+      - name: Cache Cargo artifacts (desktop)
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "apps/desktop/src-tauri -> target"
+
+      - name: Install frontend dependencies
+        working-directory: apps/desktop
+        run: npm ci
+
+      - name: Build Tauri desktop installers
+        working-directory: apps/desktop
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: npx tauri build --bundles ${{ matrix.bundles }}
+
+      - name: Collect installers and generate SHA-256 checksums (Unix)
+        if: runner.os != 'Windows'
+        run: |
+          mkdir -p dist-gui
+          find apps/desktop/src-tauri/target/release/bundle -maxdepth 2 -type f \( -name "*.dmg" -o -name "*.AppImage" -o -name "*.deb" \) -exec cp {} dist-gui/ \;
+          cd dist-gui
+          ls -lh
+          for f in *; do
+            shasum -a 256 "$f" > "$f.sha256"
+          done
+
+      - name: Collect installers and generate SHA-256 checksums (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist-gui | Out-Null
+          Get-ChildItem -Path "apps/desktop/src-tauri/target/release/bundle" -Recurse -File |
+            Where-Object { $_.Extension -in ".msi", ".exe" } |
+            ForEach-Object { Copy-Item $_.FullName -Destination "dist-gui/$($_.Name)" }
+          Get-ChildItem -Path "dist-gui" -File | ForEach-Object {
+            $hash = (Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLower()
+            "$hash  $($_.Name)" | Set-Content "dist-gui/$($_.Name).sha256"
+          }
+          Get-ChildItem -Path "dist-gui" | Format-Table Name, Length -AutoSize
+
+      - name: Upload GUI release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: progit-gui-${{ matrix.label }}
+          path: dist-gui/*
+
   publish:
     name: Publish GitHub Release
-    needs: build
+    needs: [build-cli, build-gui]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - name: Download build artifacts
+      - name: Download all build artifacts
         uses: actions/download-artifact@v4
         with:
           path: artifacts
           merge-multiple: true
+
+      - name: List release artifacts
+        run: ls -lh artifacts/
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
