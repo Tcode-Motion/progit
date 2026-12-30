@@ -4,11 +4,12 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "GitHub REST API client and optional GitHub CLI authentication integration."
+description = "GitHub REST API client and official GitHub CLI (`gh`) integration."
 
 [dependencies]
 progit-core.workspace = true
 progit-security.workspace = true
+serde.workspace = true
 
 [lints]
 workspace = true

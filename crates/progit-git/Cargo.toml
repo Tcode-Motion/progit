@@ -8,6 +8,7 @@ description = "Git CLI integration for repository status, sync checks, ignored-f
 
 [dependencies]
 progit-core.workspace = true
+serde.workspace = true
 
 [lints]
 workspace = true

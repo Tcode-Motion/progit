@@ -7,7 +7,11 @@ Read this file and the relevant documents under `docs/` **before** making any ch
 - **Name:** ProGit
 - **Category:** GitHub-powered Project Storage, Backup & Workspace Manager
 - **Platforms:** Windows 10/11, macOS (Intel & Apple Silicon), Linux (`x86_64` & `aarch64`)
-- **Interface:** CLI-first (`progit`), future desktop GUI via Tauri 2 + React + TypeScript
+- **Interface:** CLI-first (`pgh`), future desktop GUI via Tauri 2 + React + TypeScript
+- **CLI Naming Distinction:**
+  - `git` = Official Git CLI
+  - `gh` = Official GitHub CLI
+  - `pgh` = ProGit CLI executable (Cargo package remains `progit-cli`)
 - **Language:** Rust (stable, pinned in `rust-toolchain.toml`)
 - **Zero-backend principle:** No mandatory ProGit account, subscription, proprietary cloud, or ProGit-operated server. Users own their GitHub repositories, recovery credentials, and encrypted backups.
 

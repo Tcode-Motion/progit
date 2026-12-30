@@ -6,5 +6,11 @@ rust-version.workspace = true
 license.workspace = true
 description = "Core domain types, identifiers, error contracts, and platform abstraction traits for ProGit."
 
+[dependencies]
+directories.workspace = true
+serde.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+
 [lints]
 workspace = true

@@ -2,7 +2,7 @@
 
 ## 1. High-Level Overview
 
-ProGit is a modular **Rust Cargo workspace** compiled initially into a single CLI binary (`progit`). The core logic lives in reusable library crates so the future **Tauri 2 + React + TypeScript** desktop GUI can invoke the exact same engine without duplicating business logic or shelling out awkwardly.
+ProGit is a modular **Rust Cargo workspace** compiled initially into a single CLI binary (`pgh`, package `progit-cli`). The core logic lives in reusable library crates so the future **Tauri 2 + React + TypeScript** desktop GUI can invoke the exact same engine without duplicating business logic or shelling out awkwardly.
 
 ```mermaid
 flowchart TD

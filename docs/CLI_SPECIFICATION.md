@@ -1,48 +1,52 @@
 # CLI Specification
 
-> **Status:** Draft (Phase 0). Command surface is planned and will be implemented incrementally starting in Phase 1.
+> **Official Executable:** `pgh` (Rust package name: `progit-cli`).  
+> Tool distinction: `git` = official Git CLI, `gh` = official GitHub CLI, `pgh` = ProGit CLI.
 
 ## 1. Global Conventions
 
-- Binary name: `progit`
+- Binary name: `pgh`
 - Global flags:
-  - `--json` — machine-readable JSON output where applicable
+  - `--json` — machine-readable JSON output where supported
   - `--quiet` / `-q` — suppress non-essential output
   - `--verbose` / `-v` — increase diagnostic verbosity (never logs secrets)
-  - `--config <path>` — override default configuration file location
+  - `--config <PATH>` — override default configuration file location
   - `--help` / `-h` and `--version` / `-V`
-- **Destructive operations:** Always default to interactive confirmation and offer `--dry-run`. Non-interactive confirmation requires an explicit flag (e.g., `--yes`) and **never** bypasses safety verification gates.
+- **Destructive / installing operations:** Default to interactive confirmation and offer dry-run/check flags.
 - **Exit codes:**
-  - `0` — success
-  - `1` — general runtime error
+  - `0` — success (including `pgh doctor` with `OK`/`WARN` only)
+  - `1` — general runtime error (including `pgh doctor` with `ERROR` checks)
   - `2` — invalid arguments / usage error
   - `3` — verification or integrity check failed
-  - `4` — authentication / credential error
+  - `4` — authentication / credential error (e.g., `pgh github status` when unauthenticated)
   - `5` — dirty working tree / unsafe state blocking action
   - `6` — user cancelled interactive confirmation
 
-## 2. Planned Command Hierarchy
+## 2. Implemented Commands (Phase 1)
 
-| Command | Phase | Purpose |
-|---------|-------|---------|
-| `progit init` | 1, 4 | Initialize ProGit local config/DB; optionally initialize a vault in a project repository. |
-| `progit project add [path]` | 2 | Register an existing local project folder in the local SQLite registry. |
-| `progit project list` | 2 | List registered projects with status (active/archived, path, remote, last backup). |
-| `progit project info <project>` | 2 | Show detailed project metadata, Git status, ignored-file summary, and backup history. |
-| `progit project remove <project>` | 2, 6 | Remove a project from ProGit's registry (and optionally archive/delete local files *only* after verification gates + confirmation). |
-| `progit sync [project]` | 3 | Synchronize source code with GitHub (inspect status, fetch/pull/push, conflict checks). |
-| `progit backup [project]` | 5 | Discover & classify ignored files, encrypt into `.progit/`, commit/push, and verify integrity. |
-| `progit restore <project\|repo-url>` | 7 | Clone repository, verify `.progit/` integrity, decrypt and restore ignored files to original paths. |
-| `progit vault status [project]` | 4–5 | Show vault header info, encryption status, snapshot count, and local/remote state. |
-| `progit vault verify [project]` | 5 | Verify manifest authenticity, AEAD tags, SHA-256 hashes, and remote completeness. |
-| `progit vault recover <repo-url>` | 7 | Disaster recovery flow for a new machine using recovery credentials (no prior local registry needed). |
-| `progit github login` | 3 | Authenticate with GitHub (prefers `gh` CLI or secure keyring storage). |
-| `progit github status` | 3 | Show active GitHub auth source, user identity, token scopes, and rate limit status. |
-| `progit doctor` | 1 | Audit environment: Rust/binary version, `git`, `git-lfs`, `gh`, SQLite DB health, OS keyring availability, and permissions. |
+| Command | Purpose |
+|---------|---------|
+| `pgh --help` / `pgh --version` | CLI help and version banner. |
+| `pgh init [--force]` | Create OS-specific `config.toml`, initialize SQLite DB (schema v1), and create cache directory. |
+| `pgh doctor [--json]` | Real diagnostics for OS, runtime, config, SQLite DB & integrity, directory permissions, `git`, `git-lfs`, and `gh` auth status (redacted; never calls `gh auth token`). |
+| `pgh config show [--json]` | Show active redacted configuration (TOML by default, JSON with `--json`). |
+| `pgh config path [--json]` | Print resolved `config.toml` path (all OS paths with `--json`). |
+| `pgh git version [--json]` | Discover official `git` CLI, validate against `git.min_version`, and check Git LFS. |
+| `pgh github status [--json]` | Discover official `gh` CLI, version, and authentication state without exposing tokens. |
+| `pgh setup tools [--check] [--yes] [--json]` | Detect missing `git` / `gh`, show platform-appropriate install plan (WinGet / Homebrew / apt / dnf / pacman), ask consent before installing, and verify afterward. |
 
-## 3. Evaluation Notes on Naming & Arguments
+## 3. Planned Commands (Phases 2–7)
 
-- `project remove` handles both unregistering (`--unregister-only`) and safe local deletion after backup verification (`--delete-local`, or a future alias `progit project archive` if UX testing prefers separation — tracked in `docs/KNOWN_LIMITATIONS.md`).
-- `<project>` accepts project ID, unique alias/name, or current working directory when omitted.
-- Consider adding `progit vault rotate-key` in Phase 4/8 once key-rotation UX is finalized.
-- Consider adding `progit ignored scan [project]` as a read-only preview helper in Phase 4 so users can inspect classification rules before encrypting.
+| Command | Planned Phase | Purpose |
+|---------|---------------|---------|
+| `pgh project add [path]` | 2 | Register an existing local project folder in the local SQLite registry. |
+| `pgh project list` | 2 | List registered projects with status (active/archived, path, remote, last backup). |
+| `pgh project info <project>` | 2 | Show detailed project metadata, Git status, ignored-file summary, and backup history. |
+| `pgh project remove <project>` | 2, 6 | Remove a project from registry (and optionally archive/delete local files *only* after verification gates + confirmation). |
+| `pgh sync [project]` | 3 | Synchronize source code with GitHub. |
+| `pgh github login` / `pgh github logout` | 3 | Interactive wrapper around official `gh auth login` / `logout` flows. |
+| `pgh vault status [project]` | 4–5 | Show vault header info, encryption status, snapshot count, and local/remote state. |
+| `pgh backup [project]` | 5 | Discover & classify ignored files, encrypt into `.progit/`, commit/push, and verify integrity. |
+| `pgh vault verify [project]` | 5 | Verify manifest authenticity, AEAD tags, SHA-256 hashes, and remote completeness. |
+| `pgh restore <project\|repo-url>` | 7 | Clone repository, verify `.progit/` integrity, decrypt and restore ignored files to original paths. |
+| `pgh vault recover <repo-url>` | 7 | Disaster recovery flow for a new machine using recovery credentials. |

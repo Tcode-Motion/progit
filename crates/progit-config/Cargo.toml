@@ -8,6 +8,12 @@ description = "Configuration schema, defaults, validation, and cross-platform pa
 
 [dependencies]
 progit-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true

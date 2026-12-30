@@ -5,6 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+### Phase 1 — 2026-12-30
+#### Added
+- Official CLI executable renamed to `pgh` (Rust package remains `progit-cli`).
+- `progit-core`: `ProGitError`/`ExitCode`, `AppPaths` (OS-native via `directories` + `PROGIT_*_DIR` overrides), atomic file writes (`tempfile`), permission helpers/inspection, argv-safe process runner, `redact_secrets`, UTC RFC 3339 timestamp helper, and safe OS dependency installer planner (`winget`, `brew`, `apt-get`, `dnf`, `pacman`).
+- `progit-config`: versioned TOML configuration schema (`v1`), validation, safe migration hook, atomic save/update, and redacted TOML/JSON renderers.
+- `progit-storage`: bundled SQLite database (`rusqlite`), WAL mode, transactional versioned migrations (`schema_migrations`, `app_metadata`), metadata CRUD, `PRAGMA integrity_check`, and non-destructive read-only inspection.
+- `progit-git`: official `git` CLI discovery, version parsing & minimum check, configurable executable path, safe execution, and Git LFS detection.
+- `progit-github`: official `gh` CLI discovery, version check, and safe `gh auth status` inspection (never calls `gh auth token`; all output redacted).
+- `pgh` CLI commands: `--help`, `--version`, `init`, `doctor [--json]`, `config show [--json]`, `config path [--json]`, `git version [--json]`, `github status [--json]`, and `setup tools [--check] [--yes] [--json]`.
+- Unit tests across library crates and end-to-end `pgh` integration tests in `crates/progit-cli/tests/cli_tests.rs`.
+
 ### Phase 0 — 2026-12-30
 #### Added
 - Complete environment and toolchain audit (Windows 11 Pro, Rust 1.96.0, MSVC Build Tools 2022, Git 2.55.0, Git LFS 3.7.1, GitHub CLI 2.98.0, CMake 4.4.4, Node.js 24.19.0, SQLite CLI 3.50.6).

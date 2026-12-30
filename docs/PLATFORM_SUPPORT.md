@@ -10,11 +10,12 @@
 
 ## 2. Platform Abstraction Matrix
 
-| Concern | Windows | macOS | Linux | Abstraction |
+| Platform | Windows | macOS | Linux | Abstraction |
 |---------|---------|-------|-------|-------------|
-| Config directory | `%APPDATA%\ProGit` | `~/Library/Application Support/ProGit` | `$XDG_CONFIG_HOME/progit` (`~/.config/progit`) | `AppPaths` (`directories` crate candidate) |
-| Data directory (SQLite) | `%LOCALAPPDATA%\ProGit` | `~/Library/Application Support/ProGit` | `$XDG_DATA_HOME/progit` (`~/.local/share/progit`) | `AppPaths` |
-| Cache / temp | `%LOCALAPPDATA%\ProGit\cache` / `%TEMP%` | `~/Library/Caches/ProGit` | `$XDG_CACHE_HOME/progit` | `AppPaths` / `TempSpace` |
+| Config directory | `%APPDATA%\progit\ProGit\config` | `~/Library/Application Support/io.progit.ProGit` | `$XDG_CONFIG_HOME/progit` | `AppPaths` (`directories` crate) |
+| Data directory (SQLite) | `%LOCALAPPDATA%\progit\ProGit\data` | `~/Library/Application Support/io.progit.ProGit` | `$XDG_DATA_HOME/progit` | `AppPaths` |
+| Cache / temp | `%LOCALAPPDATA%\progit\ProGit\cache` | `~/Library/Caches/io.progit.ProGit` | `$XDG_CACHE_HOME/progit` | `AppPaths` |
+| Tool Installer | `winget` (`Git.Git`, `GitHub.cli`) | `brew` (`git`, `gh`) | `apt-get` / `dnf` / `pacman` (`sudo`) | `progit_core::installer` |
 | Credential storage | Windows Credential Manager | macOS Keychain | Secret Service (D-Bus / GNOME Keyring / KWallet) | `CredentialStore` (`keyring` crate) |
 | File permissions | ACLs / read-only flag; no POSIX `0600` | POSIX modes (`0700`/`0600`) | POSIX modes (`0700`/`0600`) | `FilePermissions` |
 | Path separators & casing | `\`, case-insensitive by default, long paths (`\\?\`), reserved names | `/`, usually case-insensitive APFS | `/`, case-sensitive | `FileSystem` (store normalized POSIX paths inside manifests) |

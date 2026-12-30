@@ -2,17 +2,17 @@
 
 Each phase ends with verification checks and explicit approval before the next phase begins.
 
-## Phase 0 — Project Initialization & Environment Preparation *(Current)*
+## Phase 0 — Project Initialization & Environment Preparation *(Completed)*
 - **Tasks:** Audit environment/toolchains; initialize Cargo workspace with 10 modular crates; configure `rust-toolchain.toml`, `.gitignore`, `.editorconfig`, CI workflow; create all 14 permanent docs (`AGENTS.md`, `README.md`, `docs/*`).
 - **Dependencies:** None.
 - **Acceptance Criteria:** `cargo check --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --all -- --check` pass; all docs present; no application/fake security code implemented.
 - **Testing:** Workspace manifest validation via `cargo metadata` and `cargo check`.
 
-## Phase 1 — CLI Foundation & Configuration
-- **Tasks:** Add `clap`, `tracing`, `anyhow`/`thiserror`, `serde`, `directories`, `rusqlite` (bundled); implement `progit-core` domain IDs/errors/platform traits; `progit-config` loader; `progit-storage` SQLite schema & migrations; `progit init` and `progit doctor`.
+## Phase 1 — CLI Foundation, Configuration, Git & GitHub CLI Integration *(Completed — awaiting review/commit)*
+- **Tasks:** Official `pgh` binary target (package `progit-cli`) with `clap`, `tracing`, `anyhow`/`thiserror`, `serde`, `serde_json`, `toml`, `directories`, `rusqlite` (`bundled`), `tempfile`; `progit-core` error/exit codes, `AppPaths` (with `PROGIT_*_DIR` overrides), atomic writes, permission checks, safe process runner, secret redaction, UTC RFC 3339 helper, and safe OS tool installer (`winget`/`brew`/`apt`/`dnf`/`pacman`); `progit-config` TOML schema/validation/migrations; `progit-storage` SQLite init/migrations/integrity; `progit-git` real `git` CLI discovery/version/LFS; `progit-github` real `gh` CLI discovery/version/safe auth status; `pgh init`, `pgh doctor`, `pgh config show/path`, `pgh git version`, `pgh github status`, `pgh setup tools`.
 - **Dependencies:** Phase 0.
-- **Acceptance Criteria:** `progit doctor` reports environment health across OSes; config & SQLite DB initialize cleanly with proper OS paths; zero secrets logged.
-- **Testing:** Unit tests for config validation/paths/migrations; CLI snapshot/integration tests for `init` & `doctor`.
+- **Acceptance Criteria:** `pgh doctor` reports real environment health across OSes; config & SQLite DB initialize cleanly with proper OS paths; zero secrets logged or printed; `pgh` binary name verified.
+- **Testing:** Unit tests across `progit-core`, `progit-config`, `progit-storage`, `progit-git`, `progit-github`; end-to-end `pgh` binary integration tests in `crates/progit-cli/tests/cli_tests.rs`.
 
 ## Phase 2 — Git Integration & Project Registration
 - **Tasks:** Implement `progit-git` CLI runner (argv-safe, `-z` parsing, version check, status, branch, commit, push/pull, remote sync checks, conflict detection, Git LFS awareness); `progit project add/list/info/remove` (unregister only).

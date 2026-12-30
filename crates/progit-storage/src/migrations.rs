@@ -1,0 +1,35 @@
+//! Versioned SQLite schema migrations for ProGit's local database.
+//!
+//! No plaintext API tokens, passwords, or encryption keys are ever stored here.
+
+/// Current latest SQLite schema version.
+pub const CURRENT_SCHEMA_VERSION: u32 = 1;
+
+/// A single versioned SQL migration.
+pub struct Migration {
+    /// Monotonic migration version number starting at 1.
+    pub version: u32,
+    /// Human-readable migration name.
+    pub name: &'static str,
+    /// SQL statements executed inside a transaction.
+    pub sql: &'static str,
+}
+
+/// Ordered list of all migrations. Append only — never mutate applied migrations.
+pub const MIGRATIONS: &[Migration] = &[Migration {
+    version: 1,
+    name: "initial_metadata",
+    sql: "
+        CREATE TABLE IF NOT EXISTS schema_migrations (
+            version INTEGER PRIMARY KEY,
+            name TEXT NOT NULL,
+            applied_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS app_metadata (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+    ",
+}];

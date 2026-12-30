@@ -1,4 +1,13 @@
-//! `progit-core` — Core domain types, identifiers, error contracts, and
-//! platform abstraction traits shared across all ProGit crates.
-//!
-//! Status: Phase 0 scaffold only. Domain types and traits are introduced in Phase 1.
+//! `progit-core` — Core domain types, error contracts, cross-platform path
+//! resolution, process execution, secret redaction, and safe tool installation
+//! planning shared across all ProGit crates.
+
+pub mod error;
+pub mod installer;
+pub mod paths;
+pub mod platform;
+pub mod redact;
+pub mod time;
+
+pub use error::{ExitCode, ProGitError, Result};
+pub use paths::AppPaths;
