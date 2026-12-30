@@ -9,6 +9,7 @@ mod cli;
 mod doctor;
 mod logging;
 mod projects;
+mod vault_cmds;
 
 use std::io::{self, Write};
 use std::process::ExitCode as ProcessExitCode;
@@ -33,10 +34,14 @@ use progit_github::{AuthState, GhCli};
 use progit_storage::Database;
 
 use crate::cli::{
-    Cli, Commands, ConfigCommand, GitCommand, GithubCommand, ProjectCommand, SetupCommand,
+    Cli, Commands, ConfigCommand, GitCommand, GithubCommand, IgnoredCommand, ProjectCommand,
+    SetupCommand, VaultCommand,
 };
 use crate::doctor::{render_doctor_text, run_doctor};
 use crate::projects::{cmd_project_add, cmd_project_info, cmd_project_list, cmd_project_remove};
+use crate::vault_cmds::{
+    cmd_backup, cmd_ignored_scan, cmd_restore, cmd_vault_init, cmd_vault_status, cmd_vault_verify,
+};
 
 fn main() -> ProcessExitCode {
     let cli = Cli::parse();
@@ -88,6 +93,33 @@ fn dispatch(cli: &Cli, paths: &AppPaths) -> Result<ExitCode> {
             GithubCommand::Logout => cmd_github_logout(paths),
         },
         Commands::Sync(args) => cmd_sync(paths, args, cli.json),
+        Commands::Ignored { command } => match command {
+            IgnoredCommand::Scan(args) => {
+                cmd_ignored_scan(paths, args.project.as_deref(), cli.json)
+            }
+        },
+        Commands::Vault { command } => match command {
+            VaultCommand::Init(args) => cmd_vault_init(paths, args.project.as_deref(), cli.json),
+            VaultCommand::Status(args) => {
+                cmd_vault_status(paths, args.project.as_deref(), cli.json)
+            }
+            VaultCommand::Verify(args) => cmd_vault_verify(
+                paths,
+                args.project.as_deref(),
+                args.backup_id.as_deref(),
+                args.recovery,
+                cli.json,
+            ),
+        },
+        Commands::Backup(args) => cmd_backup(paths, args.project.as_deref(), cli.json),
+        Commands::Restore(args) => cmd_restore(
+            paths,
+            &args.project,
+            args.backup_id.as_deref(),
+            args.dest.clone(),
+            args.recovery,
+            cli.json,
+        ),
         Commands::Project { command } => match command {
             ProjectCommand::Add(args) => {
                 cmd_project_add(paths, args.path.clone(), args.name.clone(), cli.json)

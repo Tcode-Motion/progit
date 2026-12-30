@@ -7,11 +7,19 @@ license.workspace = true
 description = "Project restoration and disaster-recovery orchestration pipeline for ProGit."
 
 [dependencies]
+progit-backup.workspace = true
 progit-core.workspace = true
 progit-git.workspace = true
 progit-github.workspace = true
-progit-vault.workspace = true
+progit-security.workspace = true
 progit-storage.workspace = true
+progit-vault.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+secrecy.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true

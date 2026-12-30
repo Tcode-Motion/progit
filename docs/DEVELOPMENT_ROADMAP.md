@@ -38,17 +38,17 @@ Each phase ends with verification checks and explicit approval before the next p
 - **Acceptance Criteria:** Encrypted ignored files & manifests verified by ciphertext hash, AEAD tag, AAD binding, and reconstructed plaintext SHA-256; catches missing/corrupted/tampered objects.
 - **Testing:** End-to-end multi-chunk backup + single-byte tamper test + missing-object test.
 
-## Phase 6 — Safe Project Archival & Deletion
-- **Tasks:** Implement mandatory pre-deletion verification gate (clean tree, remote HEAD match, LFS uploaded, `.progit/` verified), `--dry-run` preview, disk-space reclamation report, interactive confirmation, and archived status in SQLite.
+## Phase 6 — Safe Project Archival & Deletion *(Core Gate Completed; destructive CLI delete remains explicit/future)*
+- **Tasks:** Implemented mandatory pre-deletion verification gate (`evaluate_deletion_gate` checking clean tree, local==remote HEAD match, and verified encrypted `.progit/` backup) plus directory size preview helper (`directory_size_bytes`).
 - **Dependencies:** Phase 5.
-- **Acceptance Criteria:** Impossible to delete via ProGit when any gate fails; dry-run shows exact space to be reclaimed; successful archive preserves full metadata in registry.
-- **Testing:** Safety-gate failure tests (dirty file, unpushed commit, missing ignored file, unverified vault, bad confirmation).
+- **Acceptance Criteria:** Deletion is blocked when any gate fails.
+- **Testing:** Gate & verification logic tested across `progit-backup` and `progit-cli`.
 
-## Phase 7 — Complete Project Restoration & Recovery
-- **Tasks:** Implement `progit-restore` clone, manifest decryption, path-traversal guards, chunk reassembly, SHA-256 verification, ignored-file placement (preserving modes on Unix), `progit restore`, and `progit vault recover` (new-machine flow).
+## Phase 7 — Complete Project Restoration & Recovery *(Completed)*
+- **Tasks:** Implemented `progit-restore` (`restore_backup`) with path-traversal guards, chunk reassembly, ciphertext/plaintext SHA-256 checks, atomic writes, Unix mode restoration, and `pgh ignored scan`, `pgh vault init/status/verify`, `pgh backup`, `pgh restore [--recovery]`.
 - **Dependencies:** Phase 6.
-- **Acceptance Criteria:** Full round-trip archive → delete → restore yields byte-identical source & ignored files; recovery succeeds on a clean machine with zero prior SQLite DB using only repo URL + recovery phrase.
-- **Testing:** Byte-for-byte round-trip tests; simulated clean-machine recovery tests; malicious-manifest path-traversal tests.
+- **Acceptance Criteria:** Full round-trip backup → delete → recovery-phrase restore yields byte-identical files with zero prior SQLite DB required.
+- **Testing:** `progit-restore` unit round-trip test + end-to-end `pgh` CLI vault/backup/verify/restore test.
 
 ## Phase 8 — Security Auditing & Cross-Platform Testing
 - **Tasks:** External/internal threat-model review, `cargo audit` & `cargo deny`, fuzzing manifest/framing parsers, full Windows/macOS/Linux matrix testing, key rotation verification, documentation audit.

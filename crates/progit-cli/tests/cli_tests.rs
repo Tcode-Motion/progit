@@ -397,3 +397,106 @@ fn sync_pushes_to_bare_remote_and_verifies_head_match() {
     assert_eq!(val["is_dirty"], false);
     assert_eq!(val["local_head"], val["remote_head"]);
 }
+
+#[test]
+fn full_cli_vault_backup_verify_delete_and_recovery_restore() {
+    let dir = TempDir::new().expect("tempdir");
+    let repo_dir = dir.path().join("vault-app");
+    std::fs::create_dir_all(&repo_dir).expect("mkdir");
+
+    let run_git = |args: &[&str]| {
+        let out = Command::new("git")
+            .current_dir(&repo_dir)
+            .args(args)
+            .output()
+            .expect("git");
+        assert!(out.status.success());
+    };
+    run_git(&["init", "-b", "main"]);
+    run_git(&["config", "user.name", "Test User"]);
+    run_git(&["config", "user.email", "test@example.com"]);
+    std::fs::write(repo_dir.join(".gitignore"), ".env\n").expect("write gitignore");
+    std::fs::write(repo_dir.join("main.rs"), "fn main() {}\n").expect("write main.rs");
+    std::fs::write(repo_dir.join(".env"), "TOP_SECRET=pgh-roundtrip-ok\n").expect("write env");
+    run_git(&["add", ".gitignore", "main.rs"]);
+    run_git(&["commit", "-m", "initial"]);
+
+    // Ignored scan classifies .env as important.
+    let scan = pgh_cmd(&dir)
+        .args(["ignored", "scan"])
+        .arg(&repo_dir)
+        .arg("--json")
+        .output()
+        .expect("ignored scan");
+    assert!(scan.status.success());
+    let scan_val: serde_json::Value = serde_json::from_slice(&scan.stdout).expect("scan json");
+    assert_eq!(scan_val["important"].as_array().map(|a| a.len()), Some(1));
+
+    // Init vault.
+    let vinit = pgh_cmd(&dir)
+        .env("PROGIT_VAULT_PASSPHRASE", "cli-test-passphrase-123")
+        .args(["vault", "init"])
+        .arg(&repo_dir)
+        .arg("--json")
+        .output()
+        .expect("vault init");
+    assert!(
+        vinit.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&vinit.stderr)
+    );
+    let vinit_val: serde_json::Value = serde_json::from_slice(&vinit.stdout).expect("vinit json");
+    let recovery = vinit_val["recovery_phrase"]
+        .as_str()
+        .expect("recovery phrase")
+        .to_string();
+
+    // Encrypted backup.
+    let backup = pgh_cmd(&dir)
+        .env("PROGIT_VAULT_PASSPHRASE", "cli-test-passphrase-123")
+        .args(["backup"])
+        .arg(&repo_dir)
+        .arg("--json")
+        .output()
+        .expect("backup");
+    assert!(
+        backup.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&backup.stderr)
+    );
+    let backup_val: serde_json::Value =
+        serde_json::from_slice(&backup.stdout).expect("backup json");
+    assert_eq!(backup_val["file_count"], 1);
+
+    // Verify with passphrase.
+    let verify = pgh_cmd(&dir)
+        .env("PROGIT_VAULT_PASSPHRASE", "cli-test-passphrase-123")
+        .args(["vault", "verify"])
+        .arg(&repo_dir)
+        .arg("--json")
+        .output()
+        .expect("verify");
+    assert!(verify.status.success());
+    let verify_val: serde_json::Value =
+        serde_json::from_slice(&verify.stdout).expect("verify json");
+    assert_eq!(verify_val["ok"], true);
+
+    // Delete plaintext .env and restore using ONLY the 24-word recovery phrase.
+    std::fs::remove_file(repo_dir.join(".env")).expect("remove .env");
+    assert!(!repo_dir.join(".env").exists());
+
+    let restore = pgh_cmd(&dir)
+        .env("PROGIT_RECOVERY_PHRASE", &recovery)
+        .args(["restore"])
+        .arg(&repo_dir)
+        .args(["--recovery", "--json"])
+        .output()
+        .expect("restore");
+    assert!(
+        restore.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&restore.stderr)
+    );
+    let restored = std::fs::read_to_string(repo_dir.join(".env")).expect("read restored .env");
+    assert_eq!(restored, "TOP_SECRET=pgh-roundtrip-ok\n");
+}

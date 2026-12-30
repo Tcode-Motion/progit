@@ -5,6 +5,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+### Phases 6–7 — 2026-12-30
+#### Added
+- `progit-restore`: verified decryption and safe restoration engine (`restore_backup`) enforcing strict relative path validation, ciphertext SHA-256 verification, AEAD decryption with AAD binding, plaintext SHA-256 verification before write, atomic writes, and Unix mode restoration.
+- `pgh` CLI commands: `pgh ignored scan`, `pgh vault init`, `pgh vault status`, `pgh vault verify`, `pgh backup`, and `pgh restore [--recovery] [--dest]`.
+- Added end-to-end CLI round-trip test: `ignored scan` → `vault init` → `backup` → `vault verify` → delete `.env` → `restore --recovery` → byte-identical `.env`.
+
 ### Phase 5 — 2026-12-30
 #### Added
 - `progit-backup`: multi-chunk `XChaCha20-Poly1305` encrypted backup creation (`create_backup`), encrypted manifest loading (`load_manifest`), full cryptographic & SHA-256 verification (`verify_backup`), mandatory pre-deletion verification gate (`evaluate_deletion_gate`), and directory size calculation.

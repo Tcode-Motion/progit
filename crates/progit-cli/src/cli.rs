@@ -68,6 +68,26 @@ pub enum Commands {
     /// Synchronize a registered Git project with its remote (source only — Push != Backed Up).
     Sync(SyncArgs),
 
+    /// Discover and classify Git-ignored files (read-only preview).
+    Ignored {
+        /// Ignored-file subcommand.
+        #[command(subcommand)]
+        command: IgnoredCommand,
+    },
+
+    /// Manage a project's encrypted `.progit/` vault.
+    Vault {
+        /// Vault subcommand.
+        #[command(subcommand)]
+        command: VaultCommand,
+    },
+
+    /// Encrypt important Git-ignored files into `.progit/`.
+    Backup(BackupArgs),
+
+    /// Restore encrypted Git-ignored files from `.progit/` into their original paths.
+    Restore(RestoreArgs),
+
     /// Register and inspect local Git projects in ProGit's registry.
     Project {
         /// Project subcommand.
@@ -175,6 +195,67 @@ pub struct ProjectRemoveArgs {
     /// Confirm unregistering without an interactive prompt.
     #[arg(long)]
     pub yes: bool,
+}
+
+/// Subcommands under `pgh ignored`.
+#[derive(Debug, Subcommand)]
+pub enum IgnoredCommand {
+    /// Scan and classify Git-ignored paths without modifying any files.
+    Scan(OptionalProjectArgs),
+}
+
+/// Subcommands under `pgh vault`.
+#[derive(Debug, Subcommand)]
+pub enum VaultCommand {
+    /// Initialize a new encrypted `.progit/` vault with passphrase + 24-word recovery phrase.
+    Init(OptionalProjectArgs),
+    /// Show non-sensitive `.progit/` vault status.
+    Status(OptionalProjectArgs),
+    /// Verify manifest authenticity, AEAD tags, and SHA-256 digests.
+    Verify(VaultVerifyArgs),
+}
+
+/// Optional project selector (defaults to current working directory).
+#[derive(Debug, Args)]
+pub struct OptionalProjectArgs {
+    /// Registered project UUID, name, or path.
+    pub project: Option<String>,
+}
+
+/// Arguments for `pgh vault verify`.
+#[derive(Debug, Args)]
+pub struct VaultVerifyArgs {
+    /// Registered project UUID, name, or path.
+    pub project: Option<String>,
+    /// Specific backup snapshot UUID (defaults to latest manifest).
+    #[arg(long)]
+    pub backup_id: Option<String>,
+    /// Unlock using the 24-word recovery phrase instead of passphrase.
+    #[arg(long)]
+    pub recovery: bool,
+}
+
+/// Arguments for `pgh backup`.
+#[derive(Debug, Args)]
+pub struct BackupArgs {
+    /// Registered project UUID, name, or path.
+    pub project: Option<String>,
+}
+
+/// Arguments for `pgh restore`.
+#[derive(Debug, Args)]
+pub struct RestoreArgs {
+    /// Registered project UUID, name, or path containing `.progit/`.
+    pub project: String,
+    /// Specific backup snapshot UUID (defaults to latest manifest).
+    #[arg(long)]
+    pub backup_id: Option<String>,
+    /// Optional destination directory (defaults to the project root).
+    #[arg(long)]
+    pub dest: Option<PathBuf>,
+    /// Unlock using the 24-word recovery phrase instead of passphrase.
+    #[arg(long)]
+    pub recovery: bool,
 }
 
 /// Subcommands under `pgh setup`.
