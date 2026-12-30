@@ -86,14 +86,28 @@ Simply running `git push` and deleting the local folder loses **Git-ignored file
 
 ## Install
 
-### Direct Downloads (GitHub Releases)
+### Direct Downloads (`v0.1.0` — CLI Only)
 
-| Platform | Target | Download |
-|---|---|---|
-| **Windows (CLI)** | `x86_64-pc-windows-msvc` | [Download `pgh.exe`](https://github.com/Tcode-Motion/progit/releases/latest/download/pgh-x86_64-pc-windows-msvc.exe) • [SHA-256](https://github.com/Tcode-Motion/progit/releases/latest/download/pgh-x86_64-pc-windows-msvc.exe.sha256) |
-| **macOS Apple Silicon (CLI)** | `aarch64-apple-darwin` | [Download `pgh`](https://github.com/Tcode-Motion/progit/releases/latest/download/pgh-aarch64-apple-darwin) • [SHA-256](https://github.com/Tcode-Motion/progit/releases/latest/download/pgh-aarch64-apple-darwin.sha256) |
-| **Linux (CLI)** | `x86_64-unknown-linux-gnu` | [Download `pgh`](https://github.com/Tcode-Motion/progit/releases/latest/download/pgh-x86_64-unknown-linux-gnu) • [SHA-256](https://github.com/Tcode-Motion/progit/releases/latest/download/pgh-x86_64-unknown-linux-gnu.sha256) |
-| **Desktop GUI** | Tauri 2 + React 19 | [Run locally via `dev-preview.ps1`](docs/GUI_PREVIEW.md) *(no prebuilt installer attached yet)* |
+| OS / Arch | Filename | Size | SHA-256 | Verify |
+|---|---|---|---|---|
+| **Windows `x86_64`** | [`pgh-x86_64-pc-windows-msvc.exe`](https://github.com/Tcode-Motion/progit/releases/download/v0.1.0/pgh-x86_64-pc-windows-msvc.exe) | 5.14 MB (`5,143,552` B) | `c432ac9424ba7ee00e429a94c6724e78e8316c0abb113415a0279e06b9ceb254` | [`.sha256`](https://github.com/Tcode-Motion/progit/releases/download/v0.1.0/pgh-x86_64-pc-windows-msvc.exe.sha256) |
+| **macOS ARM64** | [`pgh-aarch64-apple-darwin`](https://github.com/Tcode-Motion/progit/releases/download/v0.1.0/pgh-aarch64-apple-darwin) | 5.34 MB (`5,339,888` B) | `b91f6ae0e12563d028be7fc4648c3c4f4608853471f61e6740f1bc592a9b1cd0` | [`.sha256`](https://github.com/Tcode-Motion/progit/releases/download/v0.1.0/pgh-aarch64-apple-darwin.sha256) |
+| **Linux `x86_64`** | [`pgh-x86_64-unknown-linux-gnu`](https://github.com/Tcode-Motion/progit/releases/download/v0.1.0/pgh-x86_64-unknown-linux-gnu) | 6.61 MB (`6,612,184` B) | `d96fb07be8b4b20fe27d7965d89c935789b312d223f147338b1e8a647269b7ce` | [`.sha256`](https://github.com/Tcode-Motion/progit/releases/download/v0.1.0/pgh-x86_64-unknown-linux-gnu.sha256) |
+| **Desktop GUI** | *Not included in `v0.1.0`* | — | — | [Run locally via `dev-preview.ps1`](docs/GUI_PREVIEW.md) |
+
+**Verify & Run After Downloading:**
+```sh
+# Linux:
+sha256sum -c pgh-x86_64-unknown-linux-gnu.sha256 && chmod +x pgh-x86_64-unknown-linux-gnu && ./pgh-x86_64-unknown-linux-gnu --version
+
+# macOS (ARM64):
+shasum -a 256 -c pgh-aarch64-apple-darwin.sha256 && chmod +x pgh-aarch64-apple-darwin && ./pgh-aarch64-apple-darwin --version
+```
+```powershell
+# Windows (PowerShell):
+Get-FileHash -Algorithm SHA256 .\pgh-x86_64-pc-windows-msvc.exe
+.\pgh-x86_64-pc-windows-msvc.exe --version
+```
 
 ### One-Line Installers
 
