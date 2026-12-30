@@ -1,9 +1,14 @@
 //! `progit-git` — Wrapper around the official system Git CLI.
 //!
-//! Phase 1 implements executable discovery, version detection and validation,
-//! configurable executable paths, real Git process execution, and Git LFS
-//! detection. Repository status, ignored-file discovery, and sync operations
-//! are planned for Phase 2+.
+//! Phase 1–2 implement executable discovery, version detection and validation,
+//! configurable executable paths, real Git process execution, Git LFS
+//! detection, live repository inspection, and ignored-file discovery.
+
+pub mod repo;
+
+pub use repo::{
+    parse_git_remotes, parse_ignored_entries, parse_porcelain_v2_status, GitRemote, RepoStatus,
+};
 
 use std::path::PathBuf;
 

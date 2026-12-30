@@ -10,6 +10,7 @@ description = "Local SQLite registry and metadata persistence layer for ProGit."
 progit-core.workspace = true
 rusqlite.workspace = true
 serde.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

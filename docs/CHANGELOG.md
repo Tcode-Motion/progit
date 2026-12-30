@@ -5,6 +5,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+### Phase 2 — 2026-12-30
+#### Added
+- `progit-core`: `run_command_in_dir` for argv-safe execution inside arbitrary project directories.
+- `progit-git`: real Git CLI repository inspection (`repo.rs`) using `--porcelain=v2 --branch -z`, remote parsing, detached HEAD & ahead/behind tracking, dirty/conflict counts, `.gitattributes` LFS detection, and ignored-file listing.
+- `progit-storage`: Migration 2 (`002_projects_registry`, `schema_version = 2`) with `projects` table and CRUD methods (`add_project`, `list_projects`, `find_project`, `remove_project`, `update_project_git_info`, `set_project_status`).
+- `pgh` CLI commands: `pgh project add [path] [--name]`, `pgh project list [--json]`, `pgh project info <project> [--json]`, and `pgh project remove <project> [--yes]` (unregister only; never deletes local files).
+- Unit tests for porcelain v2 parsing, remote/ignored parsing, and project registry CRUD; end-to-end integration test against a real ephemeral `git init` repository with spaces in its path, remote, `.gitignore`, ignored `.env`, and untracked changes.
+
 ### Phase 1 — 2026-12-30
 #### Added
 - Official CLI executable renamed to `pgh` (Rust package remains `progit-cli`).

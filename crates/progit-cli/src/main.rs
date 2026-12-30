@@ -8,6 +8,7 @@
 mod cli;
 mod doctor;
 mod logging;
+mod projects;
 
 use std::io::{self, Write};
 use std::process::ExitCode as ProcessExitCode;
@@ -31,8 +32,11 @@ use progit_git::GitCli;
 use progit_github::{AuthState, GhCli};
 use progit_storage::Database;
 
-use crate::cli::{Cli, Commands, ConfigCommand, GitCommand, GithubCommand, SetupCommand};
+use crate::cli::{
+    Cli, Commands, ConfigCommand, GitCommand, GithubCommand, ProjectCommand, SetupCommand,
+};
 use crate::doctor::{render_doctor_text, run_doctor};
+use crate::projects::{cmd_project_add, cmd_project_info, cmd_project_list, cmd_project_remove};
 
 fn main() -> ProcessExitCode {
     let cli = Cli::parse();
@@ -80,6 +84,16 @@ fn dispatch(cli: &Cli, paths: &AppPaths) -> Result<ExitCode> {
         },
         Commands::Github { command } => match command {
             GithubCommand::Status => cmd_github_status(paths, cli.json),
+        },
+        Commands::Project { command } => match command {
+            ProjectCommand::Add(args) => {
+                cmd_project_add(paths, args.path.clone(), args.name.clone(), cli.json)
+            }
+            ProjectCommand::List => cmd_project_list(paths, cli.json),
+            ProjectCommand::Info(args) => cmd_project_info(paths, &args.project, cli.json),
+            ProjectCommand::Remove(args) => {
+                cmd_project_remove(paths, &args.project, args.yes, cli.json)
+            }
         },
         Commands::Setup { command } => match command {
             SetupCommand::Tools(args) => cmd_setup_tools(paths, args.check, args.yes, cli.json),

@@ -3,7 +3,7 @@
 //! No plaintext API tokens, passwords, or encryption keys are ever stored here.
 
 /// Current latest SQLite schema version.
-pub const CURRENT_SCHEMA_VERSION: u32 = 1;
+pub const CURRENT_SCHEMA_VERSION: u32 = 2;
 
 /// A single versioned SQL migration.
 pub struct Migration {
@@ -16,20 +16,39 @@ pub struct Migration {
 }
 
 /// Ordered list of all migrations. Append only — never mutate applied migrations.
-pub const MIGRATIONS: &[Migration] = &[Migration {
-    version: 1,
-    name: "initial_metadata",
-    sql: "
-        CREATE TABLE IF NOT EXISTS schema_migrations (
-            version INTEGER PRIMARY KEY,
-            name TEXT NOT NULL,
-            applied_at TEXT NOT NULL
-        );
+pub const MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 1,
+        name: "initial_metadata",
+        sql: "
+            CREATE TABLE IF NOT EXISTS schema_migrations (
+                version INTEGER PRIMARY KEY,
+                name TEXT NOT NULL,
+                applied_at TEXT NOT NULL
+            );
 
-        CREATE TABLE IF NOT EXISTS app_metadata (
-            key TEXT PRIMARY KEY,
-            value TEXT NOT NULL,
-            updated_at TEXT NOT NULL
-        );
-    ",
-}];
+            CREATE TABLE IF NOT EXISTS app_metadata (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+        ",
+    },
+    Migration {
+        version: 2,
+        name: "projects_registry",
+        sql: "
+            CREATE TABLE IF NOT EXISTS projects (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL UNIQUE,
+                local_path TEXT NOT NULL UNIQUE,
+                status TEXT NOT NULL DEFAULT 'active',
+                remote_url TEXT,
+                default_branch TEXT,
+                last_backup_at TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+        ",
+    },
+];

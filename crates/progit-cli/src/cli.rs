@@ -65,6 +65,13 @@ pub enum Commands {
         command: GithubCommand,
     },
 
+    /// Register and inspect local Git projects in ProGit's registry.
+    Project {
+        /// Project subcommand.
+        #[command(subcommand)]
+        command: ProjectCommand,
+    },
+
     /// Check and safely install missing external tools (`git`, `gh`) with user consent.
     Setup {
         /// Setup subcommand.
@@ -102,6 +109,46 @@ pub enum GitCommand {
 pub enum GithubCommand {
     /// Check official GitHub CLI (`gh`) installation, version, and login state.
     Status,
+}
+
+/// Subcommands under `pgh project`.
+#[derive(Debug, Subcommand)]
+pub enum ProjectCommand {
+    /// Register an existing local Git project folder in ProGit's registry.
+    Add(ProjectAddArgs),
+    /// List registered projects.
+    List,
+    /// Show detailed metadata and live Git status for a registered project.
+    Info(ProjectTargetArgs),
+    /// Unregister a project from ProGit's SQLite registry (never deletes local files).
+    Remove(ProjectRemoveArgs),
+}
+
+/// Arguments for `pgh project add`.
+#[derive(Debug, Args)]
+pub struct ProjectAddArgs {
+    /// Path to the local Git project folder (defaults to current working directory).
+    pub path: Option<PathBuf>,
+    /// Custom unique name for the project (defaults to directory name).
+    #[arg(long)]
+    pub name: Option<String>,
+}
+
+/// Arguments selecting a registered project by ID, name, or path.
+#[derive(Debug, Args)]
+pub struct ProjectTargetArgs {
+    /// Registered project UUID, name, or local path.
+    pub project: String,
+}
+
+/// Arguments for `pgh project remove`.
+#[derive(Debug, Args)]
+pub struct ProjectRemoveArgs {
+    /// Registered project UUID, name, or local path.
+    pub project: String,
+    /// Confirm unregistering without an interactive prompt.
+    #[arg(long)]
+    pub yes: bool,
 }
 
 /// Subcommands under `pgh setup`.

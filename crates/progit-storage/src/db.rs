@@ -198,6 +198,10 @@ impl Database {
     pub fn integrity_check(&self) -> Result<IntegrityReport> {
         run_integrity_check(&self.conn)
     }
+
+    pub(crate) fn connection(&self) -> &Connection {
+        &self.conn
+    }
 }
 
 fn run_integrity_check(conn: &Connection) -> Result<IntegrityReport> {

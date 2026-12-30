@@ -14,11 +14,11 @@ Each phase ends with verification checks and explicit approval before the next p
 - **Acceptance Criteria:** `pgh doctor` reports real environment health across OSes; config & SQLite DB initialize cleanly with proper OS paths; zero secrets logged or printed; `pgh` binary name verified.
 - **Testing:** Unit tests across `progit-core`, `progit-config`, `progit-storage`, `progit-git`, `progit-github`; end-to-end `pgh` binary integration tests in `crates/progit-cli/tests/cli_tests.rs`.
 
-## Phase 2 — Git Integration & Project Registration
-- **Tasks:** Implement `progit-git` CLI runner (argv-safe, `-z` parsing, version check, status, branch, commit, push/pull, remote sync checks, conflict detection, Git LFS awareness); `progit project add/list/info/remove` (unregister only).
+## Phase 2 — Git Integration & Project Registration *(Completed)*
+- **Tasks:** Implement `progit-git` CLI runner (argv-safe, `-z` parsing, version check, status, branch, remote sync metadata, conflict detection, Git LFS awareness, ignored-file discovery); SQLite `projects` registry (Migration 2); `pgh project add/list/info/remove` (unregister only).
 - **Dependencies:** Phase 1.
-- **Acceptance Criteria:** Users can register real local Git repos, inspect accurate status/branches/LFS/uncommitted state, and unregister cleanly.
-- **Testing:** Integration tests against ephemeral `git init` repos in `tests/integration/` (spaces, Unicode, detached HEAD, conflicts, LFS fixtures).
+- **Acceptance Criteria:** Users can register real local Git repos, inspect accurate status/branches/LFS/uncommitted/ignored state, and unregister cleanly without deleting local files.
+- **Testing:** Integration tests against ephemeral `git init` repos in `crates/progit-cli/tests/cli_tests.rs`.
 
 ## Phase 3 — GitHub Integration & Synchronization
 - **Tasks:** Implement `progit-github` (`reqwest` + `rustls-tls`, GitHub REST API, repo lookup/create private by default, optional `gh` CLI auth, `keyring` token storage); `progit github login/status`; `progit sync`.

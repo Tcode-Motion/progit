@@ -211,17 +211,40 @@ pub fn inspect_dir_permissions(path: &Path) -> DirectoryPermissionStatus {
 
 /// Execute an external program directly with an argument vector (no shell).
 pub fn run_command<S: AsRef<OsStr>>(program: &str, args: &[S]) -> Result<CommandOutput> {
+    run_command_impl(program, None, args)
+}
+
+/// Execute an external program inside `working_dir` with an argument vector (no shell).
+pub fn run_command_in_dir<S: AsRef<OsStr>>(
+    program: &str,
+    working_dir: &Path,
+    args: &[S],
+) -> Result<CommandOutput> {
+    run_command_impl(program, Some(working_dir), args)
+}
+
+fn run_command_impl<S: AsRef<OsStr>>(
+    program: &str,
+    working_dir: Option<&Path>,
+    args: &[S],
+) -> Result<CommandOutput> {
     if program.trim().is_empty() {
         return Err(ProGitError::Process(
             "executable path must not be empty".to_string(),
         ));
     }
 
-    let output = Command::new(program)
-        .args(args)
+    let mut cmd = Command::new(program);
+    cmd.args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stderr(Stdio::piped());
+
+    if let Some(dir) = working_dir {
+        cmd.current_dir(dir);
+    }
+
+    let output = cmd
         .output()
         .map_err(|err| ProGitError::Process(format!("failed to execute '{program}': {err}")))?;
 

@@ -57,7 +57,7 @@ fn init_config_path_and_config_show_work() {
     let init_json: serde_json::Value =
         serde_json::from_slice(&init.stdout).expect("valid init json");
     assert_eq!(init_json["config_status"], "created");
-    assert_eq!(init_json["schema_version"], 1);
+    assert_eq!(init_json["schema_version"], 2);
 
     // second init is idempotent.
     let init2 = pgh_cmd(&dir)
@@ -228,4 +228,120 @@ fn setup_tools_check_mode_never_modifies_system() {
     let val: serde_json::Value = serde_json::from_slice(&out.stdout).expect("valid setup json");
     assert!(val["git_installed"].is_boolean());
     assert!(val["gh_installed"].is_boolean());
+}
+
+#[test]
+fn project_add_list_info_and_remove_against_real_git_repo() {
+    let dir = TempDir::new().expect("tempdir");
+    let repo_dir = dir.path().join("my sample project");
+    std::fs::create_dir_all(&repo_dir).expect("create repo dir");
+
+    // Non-git directory is rejected.
+    let reject = pgh_cmd(&dir)
+        .args(["project", "add"])
+        .arg(&repo_dir)
+        .output()
+        .expect("add non-git dir");
+    assert!(!reject.status.success());
+
+    // Initialize a real git repo with commit, remote, .gitignore, and ignored .env file.
+    let git = |args: &[&str]| {
+        let out = Command::new("git")
+            .current_dir(&repo_dir)
+            .args(args)
+            .output()
+            .expect("run git");
+        assert!(
+            out.status.success(),
+            "git {:?} failed: {}",
+            args,
+            String::from_utf8_lossy(&out.stderr)
+        );
+    };
+    git(&["init", "-b", "main"]);
+    git(&["config", "user.name", "Test User"]);
+    git(&["config", "user.email", "test@example.com"]);
+    git(&[
+        "remote",
+        "add",
+        "origin",
+        "https://github.com/example/sample.git",
+    ]);
+    std::fs::write(repo_dir.join(".gitignore"), ".env\n").expect("write gitignore");
+    std::fs::write(repo_dir.join("README.md"), "# Sample\n").expect("write readme");
+    std::fs::write(repo_dir.join(".env"), "SECRET=123\n").expect("write env");
+    git(&["add", ".gitignore", "README.md"]);
+    git(&["commit", "-m", "initial commit"]);
+
+    assert!(pgh_cmd(&dir).arg("init").status().expect("init").success());
+
+    // Register project.
+    let add = pgh_cmd(&dir)
+        .args(["project", "add"])
+        .arg(&repo_dir)
+        .args(["--name", "sample-app", "--json"])
+        .output()
+        .expect("project add");
+    assert!(
+        add.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&add.stderr)
+    );
+    let added: serde_json::Value = serde_json::from_slice(&add.stdout).expect("add json");
+    assert_eq!(added["name"], "sample-app");
+    assert_eq!(added["default_branch"], "main");
+    assert_eq!(added["remote_url"], "https://github.com/example/sample.git");
+
+    // Duplicate rejected.
+    let dup = pgh_cmd(&dir)
+        .args(["project", "add"])
+        .arg(&repo_dir)
+        .args(["--name", "sample-app"])
+        .output()
+        .expect("dup add");
+    assert!(!dup.status.success());
+
+    // List returns 1 project.
+    let list = pgh_cmd(&dir)
+        .args(["project", "list", "--json"])
+        .output()
+        .expect("project list");
+    assert!(list.status.success());
+    let list_val: serde_json::Value = serde_json::from_slice(&list.stdout).expect("list json");
+    assert_eq!(list_val.as_array().map(|a| a.len()), Some(1));
+
+    // Info reports clean tree and 1 ignored entry (.env).
+    let info = pgh_cmd(&dir)
+        .args(["project", "info", "sample-app", "--json"])
+        .output()
+        .expect("project info");
+    assert!(info.status.success());
+    let info_val: serde_json::Value = serde_json::from_slice(&info.stdout).expect("info json");
+    assert_eq!(info_val["git"]["branch"], "main");
+    assert_eq!(info_val["git"]["is_dirty"], false);
+    assert_eq!(info_val["ignored_count"], 1);
+
+    // Dirty tree detected.
+    std::fs::write(repo_dir.join("notes.txt"), "untracked\n").expect("write notes");
+    let dirty_info = pgh_cmd(&dir)
+        .args(["project", "info", "sample-app", "--json"])
+        .output()
+        .expect("dirty info");
+    assert!(dirty_info.status.success());
+    let dirty_val: serde_json::Value =
+        serde_json::from_slice(&dirty_info.stdout).expect("dirty json");
+    assert_eq!(dirty_val["git"]["is_dirty"], true);
+    assert_eq!(dirty_val["git"]["untracked_count"], 1);
+
+    // Remove unregisters without deleting local files.
+    let rem = pgh_cmd(&dir)
+        .args(["project", "remove", "sample-app", "--yes", "--json"])
+        .output()
+        .expect("project remove");
+    assert!(rem.status.success());
+    let rem_val: serde_json::Value = serde_json::from_slice(&rem.stdout).expect("remove json");
+    assert_eq!(rem_val["removed"], true);
+    assert_eq!(rem_val["local_files_deleted"], false);
+    assert!(repo_dir.join("README.md").exists());
+    assert!(repo_dir.join(".env").exists());
 }
