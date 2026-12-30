@@ -104,6 +104,17 @@ pub enum Commands {
 
     /// Print a concise, example-driven user guide right in the terminal.
     Guide(GuideArgs),
+
+    /// Check for and install the latest ProGit (`pgh`) release from GitHub.
+    Update(UpdateArgs),
+}
+
+/// Arguments for `pgh update`.
+#[derive(Debug, Args)]
+pub struct UpdateArgs {
+    /// Only check for updates without downloading or installing anything.
+    #[arg(long)]
+    pub check: bool,
 }
 
 /// Arguments for `pgh guide`.

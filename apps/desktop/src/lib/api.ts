@@ -214,8 +214,18 @@ export interface ProGitConfig {
   };
 }
 
+export interface UpdateCheckResult {
+  current_version: string;
+  latest_version: string;
+  update_available: boolean;
+  release_url: string;
+  release_notes: string;
+  checked_at: string;
+}
+
 export const api = {
   appInit: (force = false) => invoke<Record<string, unknown>>("app_init", { force }),
+  checkForUpdate: () => invoke<UpdateCheckResult>("check_for_update"),
   getDoctor: () => invoke<DoctorDto>("get_doctor"),
   getConfigAndPaths: () => invoke<{ paths: Record<string, string>; config: ProGitConfig }>("get_config_and_paths"),
   saveConfig: (config: ProGitConfig) => invoke<ProGitConfig>("save_config", { config }),

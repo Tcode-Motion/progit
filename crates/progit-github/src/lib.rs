@@ -4,8 +4,13 @@
 //! Never calls `gh auth token` for diagnostics and never prints or logs tokens.
 
 pub mod api;
+pub mod updater;
 
 pub use api::{parse_github_repo_slug, GithubApiClient, GithubRepo, DEFAULT_API_BASE_URL};
+pub use updater::{
+    check_latest_release, download_asset_bytes, is_newer_version, load_cached_update_check,
+    platform_pgh_asset_name, save_cached_update_check, GithubReleaseAsset, UpdateCheckResult,
+};
 
 use std::path::PathBuf;
 use std::process::Command;

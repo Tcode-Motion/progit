@@ -66,6 +66,8 @@ cargo install --git https://github.com/Tcode-Motion/progit.git progit-cli --forc
 pgh init                          # Create OS config.toml & SQLite DB (schema v3)
 pgh doctor                        # Check OS, Git, Git LFS, gh auth, config & DB integrity
 pgh guide                         # Built-in concise terminal handbook
+pgh update                        # Check & install the latest pgh release (SHA-256 verified)
+pgh update --check                # Check for updates without modifying anything
 
 pgh project add . --name my-app   # Register a local Git repo
 pgh ignored scan my-app           # Preview Important vs Regenerable ignored files

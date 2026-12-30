@@ -30,7 +30,11 @@ use progit_core::platform::ensure_private_dir;
 use progit_core::redact::redact_secrets;
 use progit_core::{AppPaths, ExitCode};
 use progit_git::GitCli;
-use progit_github::{AuthState, GhCli};
+use progit_github::{
+    check_latest_release, download_asset_bytes, load_cached_update_check, platform_pgh_asset_name,
+    save_cached_update_check, AuthState, GhCli,
+};
+use progit_security::sha256_hex;
 use progit_storage::Database;
 
 use crate::cli::{
@@ -59,6 +63,11 @@ fn main() -> ProcessExitCode {
         .map(|cfg| cfg.general.log_level)
         .unwrap_or_else(|_| "info".to_string());
     logging::init_logging(cli.verbose, cli.quiet, &default_log_level);
+
+    // Show a subtle one-line notice to stderr if a newer release is known (never on --json/--quiet/update).
+    if !cli.json && !cli.quiet && !matches!(cli.command, Commands::Update(_)) {
+        maybe_print_update_notice(&paths);
+    }
 
     match dispatch(&cli, &paths) {
         Ok(code) => ProcessExitCode::from(code.as_i32() as u8),
@@ -138,7 +147,127 @@ fn dispatch(cli: &Cli, paths: &AppPaths) -> Result<ExitCode> {
             SetupCommand::Tools(args) => cmd_setup_tools(paths, args.check, args.yes, cli.json),
         },
         Commands::Guide(args) => cmd_guide(&args.topic),
+        Commands::Update(args) => cmd_update(paths, args.check, cli.json),
     }
+}
+
+fn maybe_print_update_notice(paths: &AppPaths) {
+    let current = env!("CARGO_PKG_VERSION");
+    let result = load_cached_update_check(&paths.cache_dir, current).or_else(|| {
+        let fetched = check_latest_release(current).ok()?;
+        save_cached_update_check(&paths.cache_dir, &fetched);
+        Some(fetched)
+    });
+    if let Some(info) = result {
+        if info.update_available {
+            eprintln!(
+                "Update available: pgh v{} -> v{}. Run `pgh update` to upgrade.",
+                info.current_version, info.latest_version
+            );
+        }
+    }
+}
+
+fn cmd_update(paths: &AppPaths, check_only: bool, json: bool) -> Result<ExitCode> {
+    let current = env!("CARGO_PKG_VERSION");
+    let info = check_latest_release(current)?;
+    save_cached_update_check(&paths.cache_dir, &info);
+
+    if json {
+        println!("{}", serde_json::to_string_pretty(&info)?);
+        return Ok(ExitCode::Success);
+    }
+
+    if !info.update_available {
+        println!(
+            "pgh v{} is already up to date (latest: v{}).",
+            info.current_version, info.latest_version
+        );
+        return Ok(ExitCode::Success);
+    }
+
+    println!(
+        "New update available: pgh v{} -> v{}\nRelease: {}",
+        info.current_version, info.latest_version, info.release_url
+    );
+
+    if check_only {
+        println!("Run `pgh update` to install the update.");
+        return Ok(ExitCode::Success);
+    }
+
+    let asset_name = platform_pgh_asset_name();
+    let bin_asset = asset_name.and_then(|name| info.assets.iter().find(|a| a.name == name));
+
+    let Some(bin_asset) = bin_asset else {
+        println!("No prebuilt asset for this platform; updating from source via Cargo...");
+        let status = std::process::Command::new("cargo")
+            .args([
+                "install",
+                "--git",
+                "https://github.com/Tcode-Motion/progit.git",
+                "progit-cli",
+                "--force",
+            ])
+            .status()?;
+        if !status.success() {
+            anyhow::bail!("cargo install update failed");
+        }
+        println!("Updated pgh successfully via Cargo.");
+        return Ok(ExitCode::Success);
+    };
+
+    println!("Downloading {}...", bin_asset.name);
+    let bytes = download_asset_bytes(&bin_asset.browser_download_url, current)?;
+
+    let sum_name = format!("{}.sha256", bin_asset.name);
+    if let Some(sum_asset) = info.assets.iter().find(|a| a.name == sum_name) {
+        let sum_bytes = download_asset_bytes(&sum_asset.browser_download_url, current)?;
+        let expected = String::from_utf8_lossy(&sum_bytes)
+            .split_whitespace()
+            .next()
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        let actual = sha256_hex(&bytes);
+        if actual != expected {
+            anyhow::bail!("SHA-256 verification FAILED (expected {expected}, got {actual})");
+        }
+        println!("[OK] SHA-256 verified ({actual})");
+    }
+
+    let exe_path = std::env::current_exe()?;
+    let old_path = exe_path.with_extension("old");
+    if old_path.exists() {
+        let _ = std::fs::remove_file(&old_path);
+    }
+    let new_tmp = exe_path.with_extension("new");
+    std::fs::write(&new_tmp, &bytes)?;
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut perms = std::fs::metadata(&new_tmp)?.permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(&new_tmp, perms)?;
+        std::fs::rename(&new_tmp, &exe_path)?;
+    }
+
+    #[cfg(not(unix))]
+    {
+        // Windows cannot overwrite a running executable directly; rename it first.
+        std::fs::rename(&exe_path, &old_path)?;
+        if let Err(err) = std::fs::rename(&new_tmp, &exe_path) {
+            let _ = std::fs::rename(&old_path, &exe_path);
+            return Err(err.into());
+        }
+    }
+
+    println!(
+        "Updated pgh to v{} at {}",
+        info.latest_version,
+        exe_path.display()
+    );
+    Ok(ExitCode::Success)
 }
 
 fn cmd_guide(topic: &str) -> Result<ExitCode> {

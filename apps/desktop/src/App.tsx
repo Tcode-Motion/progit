@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import {
   ActivityRecord, DoctorDto, FolderInspection, GhStatus, ProGitConfig, ProjectRecord,
-  StorageSummary, VaultStatus, api, formatBytes, isTauriRuntime, pickFolder,
+  StorageSummary, UpdateCheckResult, VaultStatus, api, formatBytes, isTauriRuntime, pickFolder,
 } from "./lib/api";
 import { RepositoryView } from "./views/RepositoryView";
 import { SettingsView } from "./views/SettingsView";
@@ -41,6 +41,8 @@ export default function App() {
   const [activity, setActivity] = useState<ActivityRecord[]>([]);
   const [configInfo, setConfigInfo] = useState<ProGitConfig | null>(null);
   const [pathsInfo, setPathsInfo] = useState<Record<string, string> | null>(null);
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
+  const [updateDismissed, setUpdateDismissed] = useState(false);
   const [accent, setAccent] = useState<ProGitConfig["appearance"]["accent"]>("cyan");
   const [density, setDensity] = useState<ProGitConfig["appearance"]["density"]>("comfortable");
   const [reducedMotion, setReducedMotion] = useState(false);
@@ -136,6 +138,7 @@ export default function App() {
   useEffect(() => {
     void refreshAll();
     if (!tauri) return;
+    void api.checkForUpdate().then(setUpdateInfo).catch(() => {});
     const unlisten = listen<{ operation: string; status: string; message: string }>("progit://operation", (ev) => {
       if (ev.payload.status === "running") setLiveOp(ev.payload.message);
       else setLiveOp(null);
@@ -242,6 +245,19 @@ export default function App() {
           {!tauri && (
             <div className="banner warn">
               <strong>Browser Preview Mode:</strong> Native Tauri IPC is inactive in a plain browser tab. Run <code>.\dev-preview.ps1 -Mode tauri</code> to open the real desktop window connected directly to ProGit Rust crates.
+            </div>
+          )}
+          {updateInfo?.update_available && !updateDismissed && (
+            <div className="banner ok row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+              <span>
+                <strong>New update available:</strong> ProGit v{updateInfo.current_version} → v{updateInfo.latest_version}
+              </span>
+              <div className="row">
+                <button className="btn primary" onClick={() => void api.openExternalUrl(updateInfo.release_url)}>
+                  Update / Download
+                </button>
+                <button className="btn" onClick={() => setUpdateDismissed(true)}>Dismiss</button>
+              </div>
             </div>
           )}
           {error && <div className="banner err">{error}</div>}

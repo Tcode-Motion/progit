@@ -96,6 +96,7 @@ export function SettingsView({
   const [gitInfo, setGitInfo] = useState<Record<string, unknown> | null>(null);
   const [gitName, setGitName] = useState("");
   const [gitEmail, setGitEmail] = useState("");
+  const [updateResult, setUpdateResult] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -535,9 +536,32 @@ export function SettingsView({
               <div>
                 <h2 style={{ margin: 0 }}>ProGit Desktop v0.1.0</h2>
                 <p className="muted" style={{ margin: "4px 0" }}>Official CLI: <code>pgh</code> • Dual-licensed MIT OR Apache-2.0</p>
-                <button className="btn" onClick={() => void api.openExternalUrl("https://github.com/Tcode-Motion/progit")}>
-                  <ExternalLink size={14} /> Open Repository
-                </button>
+                <div className="row" style={{ marginTop: 8 }}>
+                  <button
+                    className="btn primary"
+                    disabled={!tauri || busy}
+                    onClick={() => {
+                      setBusy(true);
+                      void api.checkForUpdate()
+                        .then((u) => {
+                          if (u.update_available) {
+                            setUpdateResult(`Update available: v${u.current_version} -> v${u.latest_version}`);
+                            void api.openExternalUrl(u.release_url);
+                          } else {
+                            setUpdateResult(`Up to date (v${u.current_version})`);
+                          }
+                        })
+                        .catch((e) => onError(String(e)))
+                        .finally(() => setBusy(false));
+                    }}
+                  >
+                    <RefreshCw size={14} /> Check for Updates
+                  </button>
+                  <button className="btn" onClick={() => void api.openExternalUrl("https://github.com/Tcode-Motion/progit")}>
+                    <ExternalLink size={14} /> Open Repository
+                  </button>
+                </div>
+                {updateResult && <p className="muted" style={{ marginTop: 8 }}>{updateResult}</p>}
               </div>
             </div>
           </section>

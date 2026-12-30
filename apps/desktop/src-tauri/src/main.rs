@@ -27,7 +27,7 @@ use progit_core::platform::ensure_private_dir;
 use progit_core::redact::redact_secrets;
 use progit_core::AppPaths;
 use progit_git::{BranchInfo, ChangedFile, CommitSummary, GitCli, GitInfo, RepoStatus};
-use progit_github::{GhCli, GhDiagnostics, GhStatus};
+use progit_github::{check_latest_release, GhCli, GhDiagnostics, GhStatus, UpdateCheckResult};
 use progit_restore::{restore_backup, RestoreReport};
 use progit_storage::{
     inspect_file, ActivityRecord, Database, NewProject, ProjectRecord, CURRENT_SCHEMA_VERSION,
@@ -389,6 +389,15 @@ async fn github_open_login(host: String) -> Result<(), String> {
         res.map_err(err_str)?;
         record_op(&db, None, "github_login_started", "success", &format!("Opened official gh web login for {target_host}"));
         Ok(())
+    })
+    .await
+    .map_err(err_str)?
+}
+
+#[tauri::command]
+async fn check_for_update() -> Result<UpdateCheckResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        check_latest_release(env!("CARGO_PKG_VERSION")).map_err(err_str)
     })
     .await
     .map_err(err_str)?
@@ -956,6 +965,7 @@ fn main() {
             set_git_identity,
             github_logout,
             github_open_login,
+            check_for_update,
             open_external_url,
             inspect_folder,
             project_list,
