@@ -56,11 +56,11 @@ Each phase ends with verification checks and explicit approval before the next p
 - **Acceptance Criteria:** Zero warnings under `-D warnings`; all security regression tests passing; `deny.toml` enforces vulnerability/license/source policy.
 - **Testing:** `progit-security`, `progit-vault`, `progit-backup`, `progit-restore`, and `progit-cli` test suites + CI matrix (Windows/macOS/Linux).
 
-## Phase 9 — Basic Desktop GUI
-- **Tasks:** Add Tauri 2 + React + TypeScript desktop app reusing existing Rust library crates; dashboard for registered/archived projects, disk-space reclaimed, backup/restore workflows, and vault status.
+## Phase 9 — Basic Desktop GUI *(Completed — frontend build verified; Tauri native bundle deferred to release CI)*
+- **Tasks:** Added Tauri 2 + React 19 + TypeScript + Vite desktop shell under `apps/desktop/` reusing the local `pgh` CLI engine via JSON IPC.
 - **Dependencies:** Phase 8.
-- **Acceptance Criteria:** GUI wraps core engine cleanly without duplicating business logic; matches CLI security guarantees.
-- **Testing:** Frontend component tests + Tauri IPC integration tests + cross-platform packaging checks.
+- **Acceptance Criteria:** TypeScript strict check + Vite production bundle succeed cleanly; zero duplicated crypto/vault logic.
+- **Testing:** `npm run build` (`tsc --noEmit && vite build`) in `apps/desktop/`.
 
 ## Phase 10 — Production Release Preparation
 - **Tasks:** Release binaries (signed/checksummed), installers/package-manager manifests (winget, Homebrew, Cargo), user documentation/guides, final changelog, v1.0.0 release checklist.

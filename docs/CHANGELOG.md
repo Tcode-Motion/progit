@@ -5,6 +5,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+### Phase 9 — 2026-12-30
+#### Added
+- `apps/desktop/`: Tauri 2 + React 19 + TypeScript + Vite desktop GUI scaffold (`Projects`, `Encrypted Vault`, `Diagnostics`, `CLI Reference`).
+- `apps/desktop/src-tauri/`: Tauri 2 backend shell bridging IPC calls to local `pgh --json` (zero duplicated business logic or backend servers).
+- Verified TypeScript typecheck and Vite production build (`npm run build`).
+
 ### Phase 8 — 2026-12-30
 #### Added
 - `progit-vault`: `Vault::rotate_passphrase` re-wraps the Vault Root Key with a fresh Argon2id salt while preserving the BIP-39 recovery slot.
