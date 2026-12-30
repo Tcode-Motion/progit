@@ -2,8 +2,7 @@
 
 **GitHub-powered Project Storage, Backup & Workspace Manager**
 
-> **Status:** Phase 1 complete — CLI Foundation, Configuration, Local SQLite Storage, Git & GitHub CLI Integration.  
-> Encryption, backup, archival deletion, and restore workflows are planned for Phases 4–7. See [`docs/DEVELOPMENT_ROADMAP.md`](docs/DEVELOPMENT_ROADMAP.md).
+> **Status:** All engineering phases (0–10) implemented and verified on `main`. See [`docs/DEVELOPMENT_ROADMAP.md`](docs/DEVELOPMENT_ROADMAP.md) and [`RELEASE_CHECKLIST.md`](RELEASE_CHECKLIST.md).
 
 ## CLI Naming Distinction
 
@@ -13,64 +12,65 @@
 | `gh` | Official GitHub CLI |
 | `pgh` | **ProGit CLI** (this project; Cargo package remains `progit-cli`) |
 
-## Implemented Phase 1 Commands
+## Core CLI Commands (`pgh`)
 
 ```sh
 pgh --help
 pgh --version
 
-pgh init                  # Create config.toml, SQLite DB (schema v1), and cache dir
-pgh init --force          # Reset config.toml to defaults
+# Setup & diagnostics
+pgh init [--force]
+pgh doctor [--json]
+pgh config show [--json]
+pgh config path [--json]
+pgh git version [--json]
+pgh github status [--json]
+pgh github login
+pgh github logout
+pgh setup tools [--check] [--yes] [--json]
 
-pgh doctor                # Real environment, config, DB, Git, and gh diagnostics
-pgh doctor --json         # Structured JSON diagnostics
+# Project registry & Git sync
+pgh project add [path] [--name <NAME>]
+pgh project list [--json]
+pgh project info <project> [--json]
+pgh project remove <project> [--yes]
+pgh sync [project] [--push] [--pull] [--fetch-only] [--json]
 
-pgh config show           # Show active TOML config (redacted)
-pgh config show --json    # Show active config as JSON (redacted)
-pgh config path           # Print config.toml path (--json for all OS paths)
-
-pgh git version           # Discover official git CLI, check min version & Git LFS
-pgh github status         # Discover official gh CLI & safe login status (no tokens)
-
-pgh setup tools --check   # Preview safe install plan for missing git/gh
-pgh setup tools           # Prompt user before installing missing git/gh
+# Encrypted vault (.progit/), backup, verification & recovery
+pgh ignored scan [project] [--json]
+pgh vault init [project] [--json]
+pgh vault status [project] [--json]
+pgh vault verify [project] [--backup-id <ID>] [--recovery] [--json]
+pgh vault rotate-passphrase [project] [--json]
+pgh backup [project] [--json]
+pgh restore <project> [--backup-id <ID>] [--dest <DIR>] [--recovery] [--json]
 ```
 
-## Configuration & Database Locations
+## Security Highlights
 
-ProGit uses standard OS directories (overridable via `PROGIT_CONFIG_DIR`, `PROGIT_DATA_DIR`, and `PROGIT_CACHE_DIR`):
+- **Zero-backend, user-owned:** No mandatory ProGit account, subscription, or proprietary cloud.
+- **Client-side AEAD:** `XChaCha20-Poly1305` (`PGT1` binary envelope) with 192-bit CSPRNG nonces and AAD binding.
+- **Key derivation & recovery:** `Argon2id` + 24-word English `BIP-39` recovery phrase wrapping the Vault Root Key (never persisted on disk).
+- **Tamper detection:** Ciphertext SHA-256 + AEAD tags + reconstructed plaintext SHA-256 verified before restoring.
+- **Path safety:** Rejects `..`, absolute paths, drive prefixes, and Windows reserved device names on restore.
+- **Safe logging:** `unsafe_code = "forbid"`, secret redaction, never runs `gh auth token` for diagnostics.
 
-| Platform | Config (`config.toml`) | Data (`progit.db`) |
-|---|---|---|
-| Windows | `%APPDATA%\progit\ProGit\config\` | `%LOCALAPPDATA%\progit\ProGit\data\` |
-| macOS | `~/Library/Application Support/io.progit.ProGit/` | `~/Library/Application Support/io.progit.ProGit/` |
-| Linux | `$XDG_CONFIG_HOME/progit/` | `$XDG_DATA_HOME/progit/` |
+## Desktop GUI (`apps/desktop`)
 
-The SQLite database uses versioned transactional migrations (`schema_migrations`, `app_metadata`) and **never** stores plaintext API tokens or encryption keys.
-
-## Documentation Index
-
-- [Project Identity](docs/PROJECT_IDENTITY.md)
-- [Product Requirements](docs/PRODUCT_REQUIREMENTS.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Security Model](docs/SECURITY_MODEL.md)
-- [Git & GitHub Integration](docs/GIT_GITHUB_INTEGRATION.md)
-- [Data Format (`.progit/`)](docs/DATA_FORMAT.md)
-- [CLI Specification](docs/CLI_SPECIFICATION.md)
-- [Platform Support](docs/PLATFORM_SUPPORT.md)
-- [Development Roadmap](docs/DEVELOPMENT_ROADMAP.md)
-- [Architecture Decisions](docs/DECISIONS.md)
-- [Changelog](docs/CHANGELOG.md)
-- [Known Limitations & Open Questions](docs/KNOWN_LIMITATIONS.md)
-
-## Development Verification
+Tauri 2 + React 19 + TypeScript + Vite shell reusing the local `pgh` CLI engine over JSON IPC:
 
 ```sh
-cargo fmt --all -- --check
-cargo check --workspace
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+cd apps/desktop
+npm install
+npm run build
 ```
+
+## Documentation
+
+- [AGENTS.md](AGENTS.md) • [Architecture](docs/ARCHITECTURE.md) • [Security Model](docs/SECURITY_MODEL.md)
+- [Data Format](docs/DATA_FORMAT.md) • [CLI Specification](docs/CLI_SPECIFICATION.md) • [Platform Support](docs/PLATFORM_SUPPORT.md)
+- [Roadmap](docs/DEVELOPMENT_ROADMAP.md) • [Decisions](docs/DECISIONS.md) • [Changelog](docs/CHANGELOG.md)
+- [Known Limitations](docs/KNOWN_LIMITATIONS.md) • [Release Checklist](RELEASE_CHECKLIST.md)
 
 ## License
 

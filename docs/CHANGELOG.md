@@ -5,6 +5,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+### Phase 10 — 2026-12-30
+#### Added
+- `.github/workflows/release.yml` cross-platform release workflow building `pgh` for Linux, macOS (Apple Silicon), and Windows with SHA-256 checksums.
+- `RELEASE_CHECKLIST.md` for pre-v1.0.0 verification and third-party security audit tracking.
+- Updated `README.md` with complete CLI, security, and desktop GUI documentation.
+- Verified optimized release build (`cargo build --release -p progit-cli`).
+
 ### Phase 9 — 2026-12-30
 #### Added
 - `apps/desktop/`: Tauri 2 + React 19 + TypeScript + Vite desktop GUI scaffold (`Projects`, `Encrypted Vault`, `Diagnostics`, `CLI Reference`).

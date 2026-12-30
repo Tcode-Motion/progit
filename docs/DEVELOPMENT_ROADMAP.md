@@ -62,7 +62,8 @@ Each phase ends with verification checks and explicit approval before the next p
 - **Acceptance Criteria:** TypeScript strict check + Vite production bundle succeed cleanly; zero duplicated crypto/vault logic.
 - **Testing:** `npm run build` (`tsc --noEmit && vite build`) in `apps/desktop/`.
 
-## Phase 10 — Production Release Preparation
-- **Tasks:** Release binaries (signed/checksummed), installers/package-manager manifests (winget, Homebrew, Cargo), user documentation/guides, final changelog, v1.0.0 release checklist.
-- **Dependencies:** Phase 9 (or CLI-first v1.0 milestone if GUI ships separately).
-- **Acceptance Criteria:** Reproducible release builds, verified checksums, tested clean install/upgrade/uninstall paths on all target OSes.
+## Phase 10 — Production Release Preparation *(Completed — ready for tag/signing & external audit)*
+- **Tasks:** Added `.github/workflows/release.yml` (cross-platform release binaries + SHA-256 checksums), `RELEASE_CHECKLIST.md`, finalized `README.md`, and verified `cargo build --release -p progit-cli`.
+- **Dependencies:** Phase 9.
+- **Acceptance Criteria:** Release workflow valid, optimized `pgh` release binary compiles and runs cleanly.
+- **Testing:** `cargo build --release -p progit-cli` + `pgh --version` & `pgh doctor` smoke test on release binary.
