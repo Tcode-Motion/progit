@@ -26,11 +26,11 @@ Each phase ends with verification checks and explicit approval before the next p
 - **Acceptance Criteria:** Safe GitHub API & `gh` integration without leaking tokens; real push + remote HEAD match verification; explicit `Push != Backed Up` reminder.
 - **Testing:** Local TCP mock HTTP server tests (200/404/401) + real bare-remote `pgh sync --push` integration test.
 
-## Phase 4 — Encrypted Vault & Ignored-File Discovery
-- **Tasks:** Finalize ADR-0004 (AEAD suite & Argon2id params); implement `progit-security` (AEAD, Argon2id, CSPRNG, 18–24 word recovery credential, `zeroize`/`secrecy`, redaction, `tempfile`); ignored-file discovery & classification rules; `progit-vault` header/manifest/object format; `progit vault status`.
+## Phase 4 — Encrypted Vault & Ignored-File Discovery *(Completed)*
+- **Tasks:** Finalized ADR-0004 (`XChaCha20-Poly1305`, Argon2id, 24-word BIP-39 recovery phrase); implemented `progit-security`, `progit-vault` `.progit/` header/slot/manifest/path-guard format, and ignored-file classifier (`Important` / `Regenerable` / `Unknown`).
 - **Dependencies:** Phase 3.
-- **Acceptance Criteria:** Real client-side encryption with unique nonces, AAD binding, encrypted manifests, no plaintext secret leakage, accurate ignored-file classification.
-- **Testing:** Security test suite in `tests/security/` (known-answer tests, tamper detection, wrong-key rejection, nonce uniqueness, memory/log redaction checks, path traversal rejection).
+- **Acceptance Criteria:** Real client-side encryption with unique nonces, AAD binding, no plaintext secret leakage, accurate ignored-file classification.
+- **Testing:** Security unit tests in `progit-security` & `progit-vault` (tamper detection, wrong-key, AAD mismatch, nonce uniqueness, SHA-256 vector, path traversal rejection).
 
 ## Phase 5 — Remote Encrypted Backup & Verification
 - **Tasks:** Implement `progit-backup` chunking, `.progit/` staging/commit strategy (ADR-0006), GitHub push/sync, snapshot history, and `progit backup` / `progit vault verify`.

@@ -7,9 +7,19 @@ license.workspace = true
 description = "Encrypted `.progit/` vault format, manifests, integrity verification, and recovery metadata."
 
 [dependencies]
+base64.workspace = true
+hex.workspace = true
 progit-core.workspace = true
 progit-security.workspace = true
 progit-storage.workspace = true
+secrecy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true

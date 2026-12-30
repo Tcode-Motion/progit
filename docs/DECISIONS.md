@@ -19,12 +19,10 @@
 - **Consequences:** Maximum fidelity with user environments and fewer C build dependencies; requires parsing machine-readable `git` outputs (`--porcelain=v2 -z`).
 
 ## ADR-0004: AEAD Cipher Suite & Argon2id Parameters
-- **Status:** **Proposed / Open (Decide in Phase 4)**
-- **Options:**
-  - `XChaCha20-Poly1305` (192-bit nonce — far safer against nonce reuse across multi-machine/offline backups; great pure-Rust speed).
-  - `AES-256-GCM` (96-bit nonce — hardware AES-NI acceleration, widely standardized, stricter nonce-uniqueness requirements).
-- **Lean:** `XChaCha20-Poly1305` as default for v1 vault format, with cipher-suite ID in framing header for future agility.
-- **To Finalize:** Exact Argon2id parameters (`m_cost`, `t_cost`, `p_cost`) benchmarked across low-end and desktop hardware in Phase 4.
+- **Status:** **Accepted (Phase 4)**
+- **Decision:** Use **`XChaCha20-Poly1305`** (192-bit CSPRNG nonce via `OsRng`) as the v1 AEAD cipher suite inside the `PGT1` binary envelope (magic + version + suite ID + nonce + ciphertext + tag), binding header bytes and vault/slot/object context in Associated Data (AAD).
+- **KDF:** **Argon2id** (`argon2` crate, default `64 MiB` memory, `3` iterations, `1` lane, unique 16-byte random salt per slot).
+- **Recovery Credential:** 24-word English **BIP-39** mnemonic (`bip39` crate, 256 bits of CSPRNG entropy) wrapping the Vault Root Key (VK) in a separate recovery slot. Never persisted on disk.
 
 ## ADR-0005: Dependency Evaluation & Portability Strategy
 - **Status:** Accepted for Planning (Phase 0 — crates added per phase)

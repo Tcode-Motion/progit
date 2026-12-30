@@ -5,6 +5,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+### Phase 4 — 2026-12-30
+#### Added
+- `progit-security`: real audited `XChaCha20-Poly1305` AEAD (`PGT1` binary envelope with AAD binding), `Argon2id` KDF, `SHA-256` hashing, `bip39` 24-word recovery phrases, `OsRng` CSPRNG, and `zeroize`/`secrecy` memory-clearing wrappers.
+- `progit-vault`: `.progit/vault.json` header format with dual wrapped Vault Root Key slots (`passphrase` + `recovery`), encrypted manifest & chunk schema, strict path-traversal and Windows reserved-name validation, and ignored-file heuristic classifier (`Important`, `Regenerable`, `Unknown`).
+- Finalized ADR-0004 in `docs/DECISIONS.md`.
+- Security unit tests: nonce uniqueness, wrong-key rejection, AAD transplant rejection, ciphertext tampering rejection, Argon2id/BIP-39 round-trip, SHA-256 known vector, path traversal & reserved name rejection, and ignored-file classification.
+
 ### Phase 3 — 2026-12-30
 #### Added
 - `progit-git`: added `fetch`, `push`, `pull_ff_only`, `remote_head_oid` (`git ls-remote`), `commit_paths`, and `clone_repo` via real Git CLI (no force-push).
