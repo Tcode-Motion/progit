@@ -40,7 +40,8 @@ use crate::cli::{
 use crate::doctor::{render_doctor_text, run_doctor};
 use crate::projects::{cmd_project_add, cmd_project_info, cmd_project_list, cmd_project_remove};
 use crate::vault_cmds::{
-    cmd_backup, cmd_ignored_scan, cmd_restore, cmd_vault_init, cmd_vault_status, cmd_vault_verify,
+    cmd_backup, cmd_ignored_scan, cmd_restore, cmd_vault_init, cmd_vault_rotate_passphrase,
+    cmd_vault_status, cmd_vault_verify,
 };
 
 fn main() -> ProcessExitCode {
@@ -110,6 +111,9 @@ fn dispatch(cli: &Cli, paths: &AppPaths) -> Result<ExitCode> {
                 args.recovery,
                 cli.json,
             ),
+            VaultCommand::RotatePassphrase(args) => {
+                cmd_vault_rotate_passphrase(paths, args.project.as_deref(), cli.json)
+            }
         },
         Commands::Backup(args) => cmd_backup(paths, args.project.as_deref(), cli.json),
         Commands::Restore(args) => cmd_restore(

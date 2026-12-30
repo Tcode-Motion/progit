@@ -5,6 +5,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+### Phase 8 — 2026-12-30
+#### Added
+- `progit-vault`: `Vault::rotate_passphrase` re-wraps the Vault Root Key with a fresh Argon2id salt while preserving the BIP-39 recovery slot.
+- `pgh vault rotate-passphrase` CLI command.
+- `deny.toml` security and license policy configuration for `cargo-deny` (denying vulnerabilities, yanked crates, wildcards, and unknown registries).
+- Key-rotation security regression test confirming old passphrase fails, new passphrase unlocks identical VK, and recovery phrase remains valid.
+
 ### Phases 6–7 — 2026-12-30
 #### Added
 - `progit-restore`: verified decryption and safe restoration engine (`restore_backup`) enforcing strict relative path validation, ciphertext SHA-256 verification, AEAD decryption with AAD binding, plaintext SHA-256 verification before write, atomic writes, and Unix mode restoration.

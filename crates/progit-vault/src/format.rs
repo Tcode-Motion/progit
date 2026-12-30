@@ -365,6 +365,36 @@ impl Vault {
         Ok((header, vk))
     }
 
+    /// Rotate the passphrase key slot by re-wrapping the existing Vault Root Key
+    /// with a fresh Argon2id salt and new passphrase. Leaves the recovery slot intact.
+    pub fn rotate_passphrase(
+        &self,
+        current_passphrase: &SecretString,
+        new_passphrase: &SecretString,
+        kdf_params: Option<KdfParams>,
+    ) -> Result<VaultHeader> {
+        let (mut header, vk) = self.unlock_with_passphrase(current_passphrase)?;
+        let now = utc_now_rfc3339();
+        let new_kdf = kdf_params.unwrap_or_else(KdfParams::generate_default);
+        let new_slot = wrap_vk_slot(
+            &header.vault_id,
+            KeySlotKind::Passphrase,
+            new_passphrase,
+            new_kdf,
+            &vk,
+            &now,
+        )?;
+        header
+            .key_slots
+            .retain(|s| s.kind != KeySlotKind::Passphrase);
+        header.key_slots.insert(0, new_slot);
+
+        let json = serde_json::to_vec_pretty(&header)
+            .map_err(|err| ProGitError::Process(format!("failed serializing vault.json: {err}")))?;
+        write_file_atomic(&self.header_path(), &json)?;
+        Ok(header)
+    }
+
     /// Return a non-sensitive summary of the vault state.
     pub fn status(&self) -> VaultStatus {
         let Ok(header) = self.load_header() else {
@@ -524,6 +554,23 @@ mod tests {
         // Recovery phrase is never persisted in vault.json.
         let header_text = std::fs::read_to_string(vault.header_path()).unwrap_or_default();
         assert!(!header_text.contains(phrase.expose_secret()));
+
+        // Key rotation replaces passphrase slot while preserving VK and recovery slot.
+        let new_pass = SecretString::from("new-rotated-passphrase-456".to_string());
+        assert!(vault
+            .rotate_passphrase(&pass, &new_pass, Some(KdfParams::generate(8_192, 1, 1)))
+            .is_ok());
+        assert!(vault.unlock_with_passphrase(&pass).is_err());
+        let (_, vk_rotated) = match vault.unlock_with_passphrase(&new_pass) {
+            Ok(r) => r,
+            Err(e) => panic!("rotated unlock failed: {e}"),
+        };
+        assert_eq!(vk1.as_bytes(), vk_rotated.as_bytes());
+        let (_, vk_rec_after) = match vault.unlock_with_recovery(phrase.expose_secret()) {
+            Ok(r) => r,
+            Err(e) => panic!("recovery unlock after rotate failed: {e}"),
+        };
+        assert_eq!(vk1.as_bytes(), vk_rec_after.as_bytes());
     }
 
     #[test]

@@ -213,6 +213,8 @@ pub enum VaultCommand {
     Status(OptionalProjectArgs),
     /// Verify manifest authenticity, AEAD tags, and SHA-256 digests.
     Verify(VaultVerifyArgs),
+    /// Rotate the vault passphrase slot while preserving the recovery slot and Vault Root Key.
+    RotatePassphrase(OptionalProjectArgs),
 }
 
 /// Optional project selector (defaults to current working directory).

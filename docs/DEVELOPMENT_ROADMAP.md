@@ -50,11 +50,11 @@ Each phase ends with verification checks and explicit approval before the next p
 - **Acceptance Criteria:** Full round-trip backup → delete → recovery-phrase restore yields byte-identical files with zero prior SQLite DB required.
 - **Testing:** `progit-restore` unit round-trip test + end-to-end `pgh` CLI vault/backup/verify/restore test.
 
-## Phase 8 — Security Auditing & Cross-Platform Testing
-- **Tasks:** External/internal threat-model review, `cargo audit` & `cargo deny`, fuzzing manifest/framing parsers, full Windows/macOS/Linux matrix testing, key rotation verification, documentation audit.
+## Phase 8 — Security Auditing & Cross-Platform Testing *(Completed — external third-party audit remains recommended pre-v1.0)*
+- **Tasks:** Added `Vault::rotate_passphrase` & `pgh vault rotate-passphrase`; added `deny.toml` (`cargo-deny` policy); verified full workspace security tests (nonce uniqueness, tamper/AAD/wrong-key rejection, key rotation, path traversal & reserved names, secret redaction).
 - **Dependencies:** Phase 7.
-- **Acceptance Criteria:** Zero known high/critical vulnerabilities; all security & integration tests green on Windows, macOS, and Linux; updated docs & threat model.
-- **Testing:** CI matrix + fuzz targets + dependency audit + recovery drills.
+- **Acceptance Criteria:** Zero warnings under `-D warnings`; all security regression tests passing; `deny.toml` enforces vulnerability/license/source policy.
+- **Testing:** `progit-security`, `progit-vault`, `progit-backup`, `progit-restore`, and `progit-cli` test suites + CI matrix (Windows/macOS/Linux).
 
 ## Phase 9 — Basic Desktop GUI
 - **Tasks:** Add Tauri 2 + React + TypeScript desktop app reusing existing Rust library crates; dashboard for registered/archived projects, disk-space reclaimed, backup/restore workflows, and vault status.

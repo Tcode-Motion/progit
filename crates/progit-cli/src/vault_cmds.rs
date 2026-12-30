@@ -218,6 +218,36 @@ pub fn cmd_vault_verify(
     }
 }
 
+pub fn cmd_vault_rotate_passphrase(
+    paths: &AppPaths,
+    project: Option<&str>,
+    json: bool,
+) -> Result<ExitCode> {
+    let (_config, target) = resolve_target_path(paths, project)?;
+    let vault = Vault::at_project(&target);
+    let current = read_secret("PROGIT_VAULT_PASSPHRASE", "Enter current vault passphrase")?;
+    let next = read_secret("PROGIT_NEW_VAULT_PASSPHRASE", "Enter new vault passphrase")?;
+    let header = vault.rotate_passphrase(&current, &next, None)?;
+
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&serde_json::json!({
+                "vault_id": header.vault_id,
+                "rotated": true,
+                "key_slot_count": header.key_slots.len()
+            }))?
+        );
+    } else {
+        println!(
+            "Rotated passphrase slot for vault {} (recovery slot unchanged).",
+            header.vault_id
+        );
+    }
+
+    Ok(ExitCode::Success)
+}
+
 pub fn cmd_backup(paths: &AppPaths, project: Option<&str>, json: bool) -> Result<ExitCode> {
     let (config, target) = resolve_target_path(paths, project)?;
     let git = GitCli::new(config.git.binary_path);
