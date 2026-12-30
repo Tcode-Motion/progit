@@ -44,7 +44,11 @@
 
 ---
 
-## Screenshots
+## Screenshots & Demo
+
+<p align="center">
+  <img src="docs/images/progit-demo.gif" alt="ProGit Desktop Demo" width="900" />
+</p>
 
 | Dark Mode — Overview | Light Mode — Overview |
 | :---: | :---: |
@@ -132,6 +136,8 @@ pgh update            # Check, verify SHA-256 & install the latest release
 pgh update --check    # Read-only update check (--json supported)
 ```
 > Both the CLI (`pgh`) and the Desktop GUI automatically notify you when a newer release is published on GitHub.
+>
+> **Unsigned builds notice:** Current prebuilt binaries/installers are **unsigned** (no EV/OV certificate or Apple notarization yet). Always verify the published `.sha256` checksum first. See [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md) for SmartScreen / Gatekeeper notes and the signing roadmap.
 
 ---
 
@@ -200,6 +206,8 @@ flowchart TD
 
 - **Security policy:** [SECURITY.md](SECURITY.md) — report vulnerabilities privately via GitHub Security Advisories.
 - **Privacy policy:** [PRIVACY.md](PRIVACY.md) — **zero telemetry, zero analytics, zero tracking**.
+- **Code signing & notarization plan:** [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md) — honest unsigned-build warnings and CI signing roadmap.
+- **Encrypted restore proof:** [docs/RESTORE_PROOF.md](docs/RESTORE_PROOF.md) — reproducible `.env` + signing-key backup, wrong-phrase rejection, and byte-identical recovery proof.
 - **Important:** `.progit/` being hidden is usability only, **not** a security boundary. All sensitive metadata and file chunks are encrypted client-side with unique 192-bit CSPRNG nonces and AAD binding.
 
 ---

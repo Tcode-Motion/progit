@@ -5,6 +5,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+## [0.1.1] — 2026-12-30
+#### Added
+- **Cross-platform Desktop GUI installers in `.github/workflows/release.yml`:** Windows `x86_64` (`.msi` / NSIS `.exe`), macOS ARM64 (`.dmg`), and Linux `x86_64` (`.AppImage` / `.deb`) with `.sha256` checksums for every asset, alongside all 3 `pgh` CLI binaries.
+- Complete Tauri 2 native icon set generated via `tauri icon` (`icon.icns`, `icon.ico`, `32x32.png`, `64x64.png`, `128x128.png`, `128x128@2x.png`, `icon.png`, Windows Store logos) and `bundle` config in `apps/desktop/src-tauri/tauri.conf.json`.
+- `docs/CODE_SIGNING.md` documenting honest unsigned-build warnings (SmartScreen / Gatekeeper / SHA-256 verification) and the post-`v0.1.1` signing & notarization roadmap.
+- `scripts/test-restore-proof.ps1` and `docs/RESTORE_PROOF.md`: reproducible `.env` + `signing.key` backup, zero-plaintext-leak check, wrong recovery-phrase rejection, and byte-identical SHA-256 recovery proof.
+- `docs/images/progit-demo.gif`: real-screenshot animated demo embedded in `README.md`.
+
+#### Security
+- `progit-security`: enforced safe Argon2id parameter bounds (`memory_kib` 8 MiB–1 GiB, `iterations` 1–20, `parallelism` 1–16) to prevent header-driven OOM/CPU DoS; added unit test `argon2id_rejects_out_of_bounds_params`.
+- `progit-restore`: added pre-write symlink-component escape rejection (`reject_symlink_components`) and wrapped reconstructed plaintext buffers in `Zeroizing<Vec<u8>>`.
+- Aligned `.github/workflows/ci.yml` and `.github/workflows/release.yml` Rust toolchain to `1.97.1` (matching `rust-toolchain.toml`).
+
+## [0.1.0] — 2026-12-30
+- Initial public GPL-3.0 release (CLI binaries for Windows `x86_64`, macOS ARM64, and Linux `x86_64`).
+
 ### Phase 10 — 2026-12-30
 #### Added
 - `.github/workflows/release.yml` cross-platform release workflow building `pgh` for Linux, macOS (Apple Silicon), and Windows with SHA-256 checksums.

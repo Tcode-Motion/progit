@@ -104,12 +104,41 @@ impl KdfParams {
     }
 }
 
+/// Minimum allowed Argon2id memory cost in KiB (8 MiB).
+pub const MIN_ARGON2_MEMORY_KIB: u32 = 8_192;
+/// Maximum allowed Argon2id memory cost in KiB (1 GiB, prevents header-driven OOM DoS).
+pub const MAX_ARGON2_MEMORY_KIB: u32 = 1_048_576;
+/// Minimum allowed Argon2id iteration count.
+pub const MIN_ARGON2_ITERATIONS: u32 = 1;
+/// Maximum allowed Argon2id iteration count (prevents header-driven CPU DoS).
+pub const MAX_ARGON2_ITERATIONS: u32 = 20;
+/// Maximum allowed Argon2id parallelism degree.
+pub const MAX_ARGON2_PARALLELISM: u32 = 16;
+
 /// Derive a 256-bit key encryption key (KEK) from a secret input using Argon2id.
 pub fn derive_key_argon2id(secret: &SecretString, params: &KdfParams) -> Result<SecretKey> {
     if params.algorithm != "argon2id" {
         return Err(ProGitError::Validation(format!(
             "unsupported KDF algorithm '{}'",
             params.algorithm
+        )));
+    }
+    if !(MIN_ARGON2_MEMORY_KIB..=MAX_ARGON2_MEMORY_KIB).contains(&params.memory_kib) {
+        return Err(ProGitError::Validation(format!(
+            "Argon2id memory_kib {} out of safe bounds ({MIN_ARGON2_MEMORY_KIB}..={MAX_ARGON2_MEMORY_KIB})",
+            params.memory_kib
+        )));
+    }
+    if !(MIN_ARGON2_ITERATIONS..=MAX_ARGON2_ITERATIONS).contains(&params.iterations) {
+        return Err(ProGitError::Validation(format!(
+            "Argon2id iterations {} out of safe bounds ({MIN_ARGON2_ITERATIONS}..={MAX_ARGON2_ITERATIONS})",
+            params.iterations
+        )));
+    }
+    if !(1..=MAX_ARGON2_PARALLELISM).contains(&params.parallelism) {
+        return Err(ProGitError::Validation(format!(
+            "Argon2id parallelism {} out of safe bounds (1..={MAX_ARGON2_PARALLELISM})",
+            params.parallelism
         )));
     }
     let salt = BASE64
@@ -326,5 +355,24 @@ mod tests {
             sha256_hex(b"hello"),
             "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
         );
+    }
+
+    #[test]
+    fn argon2id_rejects_out_of_bounds_params() {
+        let phrase = generate_recovery_phrase();
+        let huge_mem = KdfParams::generate(MAX_ARGON2_MEMORY_KIB + 1024, 1, 1);
+        assert!(derive_key_argon2id(&phrase, &huge_mem).is_err());
+
+        let tiny_mem = KdfParams::generate(1024, 1, 1);
+        assert!(derive_key_argon2id(&phrase, &tiny_mem).is_err());
+
+        let zero_iter = KdfParams::generate(MIN_ARGON2_MEMORY_KIB, 0, 1);
+        assert!(derive_key_argon2id(&phrase, &zero_iter).is_err());
+
+        let huge_iter = KdfParams::generate(MIN_ARGON2_MEMORY_KIB, MAX_ARGON2_ITERATIONS + 1, 1);
+        assert!(derive_key_argon2id(&phrase, &huge_iter).is_err());
+
+        let huge_par = KdfParams::generate(MIN_ARGON2_MEMORY_KIB, 1, MAX_ARGON2_PARALLELISM + 1);
+        assert!(derive_key_argon2id(&phrase, &huge_par).is_err());
     }
 }

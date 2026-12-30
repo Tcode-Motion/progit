@@ -36,9 +36,16 @@
 | Deletion safeguard | `evaluate_deletion_gate` blocks deletion on dirty tree, unpushed commits, missing remote HEAD, or failed vault verification | Low | Pass |
 | Frontend storage | No secrets written to `localStorage` or `sessionStorage`; React state cleared immediately on submit | Low | Pass |
 
-## 4. Remaining Risks (Documented Honestly)
+## 4. Hardening Fixes Applied (2026-12-30, `v0.1.1`)
+
+- **Argon2id parameter bounds validation (`crates/progit-security/src/lib.rs`):** `derive_key_argon2id` now enforces safe bounds (`memory_kib` 8 MiB–1 GiB, `iterations` 1–20, `parallelism` 1–16) to block OOM/CPU DoS from a maliciously crafted vault header. Covered by unit test `argon2id_rejects_out_of_bounds_params`.
+- **Restore symlink escape rejection (`crates/progit-restore/src/lib.rs`):** `reject_symlink_components` walks every relative path component with `symlink_metadata()` before writing so a pre-existing symlink inside the destination directory cannot redirect restored files outside the destination root.
+- **Zeroized restore buffer (`crates/progit-restore/src/lib.rs`):** Reconstructed plaintext buffers are now wrapped in `Zeroizing<Vec<u8>>` so decrypted `.env`/key bytes are wiped from memory immediately after atomic write.
+- **Reproducible restore proof (`scripts/test-restore-proof.ps1`, `docs/RESTORE_PROOF.md`):** Verified `.env` + `signing.key` encryption, zero plaintext leakage in `.progit/objects`, wrong recovery-phrase rejection, and byte-identical SHA-256 recovery.
+
+## 5. Remaining Risks (Documented Honestly)
 
 - **Headless Linux keyring:** Optional session key caching via OS keyring is not yet enabled; users supply passphrase or recovery phrase interactively.
+- **Unsigned release binaries:** `v0.1.1` builds are not yet Authenticode-signed or Apple-notarized; see [CODE_SIGNING.md](CODE_SIGNING.md).
 - **No external cryptographic audit yet:** Complete an independent review before public `v1.0.0` release.
 - **Metadata size leakage:** Git commit frequency and approximate encrypted chunk sizes remain visible to anyone with access to the Git repository.
-- **Symlink escape check on restore:** `validate_safe_relative_path` blocks traversal components; adding pre-write `canonicalize` ancestor verification is recommended if untrusted repositories are restored onto directories containing pre-existing symlinks.
