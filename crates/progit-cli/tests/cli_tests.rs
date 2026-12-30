@@ -345,3 +345,55 @@ fn project_add_list_info_and_remove_against_real_git_repo() {
     assert!(repo_dir.join("README.md").exists());
     assert!(repo_dir.join(".env").exists());
 }
+
+#[test]
+fn sync_pushes_to_bare_remote_and_verifies_head_match() {
+    let dir = TempDir::new().expect("tempdir");
+    let bare_dir = dir.path().join("remote.git");
+    let work_dir = dir.path().join("work");
+    std::fs::create_dir_all(&bare_dir).expect("mkdir bare");
+    std::fs::create_dir_all(&work_dir).expect("mkdir work");
+
+    let run_git = |cwd: &std::path::Path, args: &[&str]| {
+        let out = Command::new("git")
+            .current_dir(cwd)
+            .args(args)
+            .output()
+            .expect("git");
+        assert!(
+            out.status.success(),
+            "git {:?} failed: {}",
+            args,
+            String::from_utf8_lossy(&out.stderr)
+        );
+    };
+
+    run_git(&bare_dir, &["init", "--bare", "-b", "main"]);
+    run_git(&work_dir, &["init", "-b", "main"]);
+    run_git(&work_dir, &["config", "user.name", "Test User"]);
+    run_git(&work_dir, &["config", "user.email", "test@example.com"]);
+    run_git(
+        &work_dir,
+        &["remote", "add", "origin", &bare_dir.display().to_string()],
+    );
+    std::fs::write(work_dir.join("app.rs"), "fn main() {}\n").expect("write app");
+    run_git(&work_dir, &["add", "app.rs"]);
+    run_git(&work_dir, &["commit", "-m", "init"]);
+
+    assert!(pgh_cmd(&dir).arg("init").status().expect("init").success());
+    let sync = pgh_cmd(&dir)
+        .args(["sync"])
+        .arg(&work_dir)
+        .args(["--push", "--json"])
+        .output()
+        .expect("pgh sync --push");
+    assert!(
+        sync.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&sync.stderr)
+    );
+    let val: serde_json::Value = serde_json::from_slice(&sync.stdout).expect("sync json");
+    assert_eq!(val["in_sync"], true);
+    assert_eq!(val["is_dirty"], false);
+    assert_eq!(val["local_head"], val["remote_head"]);
+}

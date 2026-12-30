@@ -65,6 +65,9 @@ pub enum Commands {
         command: GithubCommand,
     },
 
+    /// Synchronize a registered Git project with its remote (source only — Push != Backed Up).
+    Sync(SyncArgs),
+
     /// Register and inspect local Git projects in ProGit's registry.
     Project {
         /// Project subcommand.
@@ -109,6 +112,29 @@ pub enum GitCommand {
 pub enum GithubCommand {
     /// Check official GitHub CLI (`gh`) installation, version, and login state.
     Status,
+    /// Launch the official interactive `gh auth login` workflow.
+    Login,
+    /// Launch the official interactive `gh auth logout` workflow.
+    Logout,
+}
+
+/// Arguments for `pgh sync`.
+#[derive(Debug, Args)]
+pub struct SyncArgs {
+    /// Registered project UUID, name, or path (defaults to current working directory).
+    pub project: Option<String>,
+    /// Remote name to sync against.
+    #[arg(long, default_value = "origin")]
+    pub remote: String,
+    /// Push local commits to the remote (never force-pushes).
+    #[arg(long)]
+    pub push: bool,
+    /// Pull remote commits using `--ff-only`.
+    #[arg(long)]
+    pub pull: bool,
+    /// Only fetch remote state and compare HEAD without pushing or pulling.
+    #[arg(long)]
+    pub fetch_only: bool,
 }
 
 /// Subcommands under `pgh project`.

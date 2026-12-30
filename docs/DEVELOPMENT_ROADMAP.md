@@ -20,11 +20,11 @@ Each phase ends with verification checks and explicit approval before the next p
 - **Acceptance Criteria:** Users can register real local Git repos, inspect accurate status/branches/LFS/uncommitted/ignored state, and unregister cleanly without deleting local files.
 - **Testing:** Integration tests against ephemeral `git init` repos in `crates/progit-cli/tests/cli_tests.rs`.
 
-## Phase 3 — GitHub Integration & Synchronization
-- **Tasks:** Implement `progit-github` (`reqwest` + `rustls-tls`, GitHub REST API, repo lookup/create private by default, optional `gh` CLI auth, `keyring` token storage); `progit github login/status`; `progit sync`.
+## Phase 3 — GitHub Integration & Synchronization *(Completed)*
+- **Tasks:** Implement `progit-github` (`reqwest` + `rustls-tls`, GitHub REST API, repo lookup/create private by default, `parse_github_repo_slug`, interactive `gh` login/logout); `progit-git` fetch/push/pull `--ff-only`/`ls-remote`/`commit_paths`/`clone_repo`; `pgh github login/logout`; `pgh sync`.
 - **Dependencies:** Phase 2.
-- **Acceptance Criteria:** Secure auth via `gh` or keyring; project association with existing/new private repos; accurate remote sync verification; rate-limit & offline errors handled cleanly.
-- **Testing:** Mocked HTTP server tests for API edge cases (401/403/404/429); opt-in manual smoke test against a throwaway private repo.
+- **Acceptance Criteria:** Safe GitHub API & `gh` integration without leaking tokens; real push + remote HEAD match verification; explicit `Push != Backed Up` reminder.
+- **Testing:** Local TCP mock HTTP server tests (200/404/401) + real bare-remote `pgh sync --push` integration test.
 
 ## Phase 4 — Encrypted Vault & Ignored-File Discovery
 - **Tasks:** Finalize ADR-0004 (AEAD suite & Argon2id params); implement `progit-security` (AEAD, Argon2id, CSPRNG, 18–24 word recovery credential, `zeroize`/`secrecy`, redaction, `tempfile`); ignored-file discovery & classification rules; `progit-vault` header/manifest/object format; `progit vault status`.

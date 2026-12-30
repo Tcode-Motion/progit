@@ -1,11 +1,14 @@
-//! `progit-github` — Integration with the official GitHub CLI (`gh`).
+//! `progit-github` — Integration with the official GitHub CLI (`gh`) and
+//! GitHub REST API client (`reqwest` + `rustls-tls`).
 //!
-//! Phase 1 implements executable discovery, version detection, and safe
-//! authentication status inspection via `gh auth status`. It **never** calls
-//! `gh auth token` and **never** prints or logs authentication tokens.
-//! GitHub REST API repository management is planned for Phase 3.
+//! Never calls `gh auth token` for diagnostics and never prints or logs tokens.
+
+pub mod api;
+
+pub use api::{parse_github_repo_slug, GithubApiClient, GithubRepo, DEFAULT_API_BASE_URL};
 
 use std::path::PathBuf;
+use std::process::Command;
 
 use serde::Serialize;
 
@@ -128,6 +131,40 @@ impl GhCli {
     /// Return the official interactive login command users should run.
     pub fn official_login_command(&self) -> String {
         format!("{} auth login", self.binary_path)
+    }
+
+    /// Launch the official interactive `gh auth login` workflow inheriting stdio.
+    pub fn interactive_login(&self) -> Result<()> {
+        let exe = self.require_installed()?;
+        let status = Command::new(exe)
+            .args(["auth", "login"])
+            .status()
+            .map_err(|err| {
+                ProGitError::Process(format!("failed launching gh auth login: {err}"))
+            })?;
+        if !status.success() {
+            return Err(ProGitError::Process(
+                "gh auth login exited without succeeding".to_string(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Launch the official interactive `gh auth logout` workflow inheriting stdio.
+    pub fn interactive_logout(&self) -> Result<()> {
+        let exe = self.require_installed()?;
+        let status = Command::new(exe)
+            .args(["auth", "logout"])
+            .status()
+            .map_err(|err| {
+                ProGitError::Process(format!("failed launching gh auth logout: {err}"))
+            })?;
+        if !status.success() {
+            return Err(ProGitError::Process(
+                "gh auth logout exited without succeeding".to_string(),
+            ));
+        }
+        Ok(())
     }
 
     /// Require `gh` to exist on disk or return a structured error.

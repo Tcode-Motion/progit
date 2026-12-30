@@ -84,7 +84,10 @@ fn dispatch(cli: &Cli, paths: &AppPaths) -> Result<ExitCode> {
         },
         Commands::Github { command } => match command {
             GithubCommand::Status => cmd_github_status(paths, cli.json),
+            GithubCommand::Login => cmd_github_login(paths),
+            GithubCommand::Logout => cmd_github_logout(paths),
         },
+        Commands::Sync(args) => cmd_sync(paths, args, cli.json),
         Commands::Project { command } => match command {
             ProjectCommand::Add(args) => {
                 cmd_project_add(paths, args.path.clone(), args.name.clone(), cli.json)
@@ -258,6 +261,131 @@ fn cmd_github_status(paths: &AppPaths, json: bool) -> Result<ExitCode> {
         AuthState::Unauthenticated => Ok(ExitCode::AuthError),
         AuthState::Unavailable | AuthState::Error => Ok(ExitCode::GeneralError),
     }
+}
+
+fn cmd_github_login(paths: &AppPaths) -> Result<ExitCode> {
+    let config = load_or_default(&paths.config_file).unwrap_or_else(|_| Config::default());
+    let gh = GhCli::new(config.github.gh_binary_path);
+    gh.interactive_login()?;
+    Ok(ExitCode::Success)
+}
+
+fn cmd_github_logout(paths: &AppPaths) -> Result<ExitCode> {
+    let config = load_or_default(&paths.config_file).unwrap_or_else(|_| Config::default());
+    let gh = GhCli::new(config.github.gh_binary_path);
+    gh.interactive_logout()?;
+    Ok(ExitCode::Success)
+}
+
+#[derive(Serialize)]
+struct SyncReport {
+    path: String,
+    remote: String,
+    branch: Option<String>,
+    local_head: Option<String>,
+    remote_head: Option<String>,
+    in_sync: bool,
+    is_dirty: bool,
+    action: String,
+    note: &'static str,
+}
+
+fn cmd_sync(paths: &AppPaths, args: &crate::cli::SyncArgs, json: bool) -> Result<ExitCode> {
+    let config = load_or_default(&paths.config_file).unwrap_or_else(|_| Config::default());
+    let target_path = if let Some(ref ident) = args.project {
+        let db_path = config
+            .storage
+            .database_path
+            .clone()
+            .unwrap_or_else(|| paths.database_file.clone());
+        let db = Database::open(&db_path)?;
+        if let Some(proj) = db.find_project(ident)? {
+            std::path::PathBuf::from(proj.local_path)
+        } else {
+            std::path::PathBuf::from(ident)
+        }
+    } else {
+        std::env::current_dir()?
+    };
+
+    let git = GitCli::new(config.git.binary_path);
+    let status = git.inspect_repo(&target_path)?;
+    let branch = status
+        .branch
+        .clone()
+        .ok_or_else(|| anyhow::anyhow!("cannot sync detached HEAD or unborn branch"))?;
+
+    let mut action = "checked".to_string();
+    if args.fetch_only {
+        git.fetch(&status.root_path, &args.remote)?;
+        action = "fetched".to_string();
+    } else {
+        if args.pull {
+            if status.is_dirty {
+                anyhow::bail!("working tree is dirty; commit or stash changes before pulling");
+            }
+            git.pull_ff_only(&status.root_path, &args.remote, &branch)?;
+            action = "pulled".to_string();
+        }
+        if args.push {
+            git.push(&status.root_path, &args.remote, &branch)?;
+            action = if action == "pulled" {
+                "pulled_and_pushed".to_string()
+            } else {
+                "pushed".to_string()
+            };
+        }
+        if !args.pull && !args.push {
+            git.fetch(&status.root_path, &args.remote)?;
+            action = "fetched".to_string();
+        }
+    }
+
+    let updated = git.inspect_repo(&status.root_path)?;
+    let remote_head = git.remote_head_oid(&status.root_path, &args.remote, &branch)?;
+    let in_sync = updated.head_oid.is_some() && updated.head_oid == remote_head;
+
+    let report = SyncReport {
+        path: updated.root_path.display().to_string(),
+        remote: args.remote.clone(),
+        branch: updated.branch.clone(),
+        local_head: updated.head_oid.clone(),
+        remote_head,
+        in_sync,
+        is_dirty: updated.is_dirty,
+        action,
+        note: "Push != Backed Up: run encrypted vault backup for important Git-ignored files.",
+    };
+
+    if json {
+        println!("{}", serde_json::to_string_pretty(&report)?);
+    } else {
+        println!("Sync ({}) for {}", report.action, report.path);
+        println!(
+            "  Branch:      {}",
+            report.branch.as_deref().unwrap_or("(detached)")
+        );
+        println!(
+            "  Local HEAD:  {}",
+            report.local_head.as_deref().unwrap_or("(none)")
+        );
+        println!(
+            "  Remote HEAD: {}",
+            report.remote_head.as_deref().unwrap_or("(none)")
+        );
+        println!(
+            "  State:       {} / {}",
+            if report.in_sync {
+                "in-sync"
+            } else {
+                "out-of-sync"
+            },
+            if report.is_dirty { "dirty" } else { "clean" }
+        );
+        println!("  Note:        {}", report.note);
+    }
+
+    Ok(ExitCode::Success)
 }
 
 #[derive(Serialize)]

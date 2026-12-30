@@ -134,6 +134,119 @@ impl GitCli {
         }
         Ok(parse_ignored_entries(&out.stdout))
     }
+
+    /// Fetch updates from `remote` without modifying the working tree.
+    pub fn fetch(&self, path: &Path, remote: &str) -> Result<()> {
+        let root_path = self.repo_root(path)?;
+        let out = self.run_in_dir(&root_path, &["fetch", remote])?;
+        if !out.success() {
+            return Err(ProGitError::Process(format!(
+                "git fetch {remote} failed: {}",
+                out.combined_trimmed()
+            )));
+        }
+        Ok(())
+    }
+
+    /// Push `branch` to `remote` (never force-pushes).
+    pub fn push(&self, path: &Path, remote: &str, branch: &str) -> Result<()> {
+        let root_path = self.repo_root(path)?;
+        let out = self.run_in_dir(&root_path, &["push", remote, branch])?;
+        if !out.success() {
+            return Err(ProGitError::Process(format!(
+                "git push {remote} {branch} failed: {}",
+                out.combined_trimmed()
+            )));
+        }
+        Ok(())
+    }
+
+    /// Pull updates using `--ff-only` so history is never silently rewritten or merged.
+    pub fn pull_ff_only(&self, path: &Path, remote: &str, branch: &str) -> Result<()> {
+        let root_path = self.repo_root(path)?;
+        let out = self.run_in_dir(&root_path, &["pull", "--ff-only", remote, branch])?;
+        if !out.success() {
+            return Err(ProGitError::Process(format!(
+                "git pull --ff-only {remote} {branch} failed: {}",
+                out.combined_trimmed()
+            )));
+        }
+        Ok(())
+    }
+
+    /// Query the remote HEAD commit SHA for `refs/heads/<branch>` via `git ls-remote`.
+    pub fn remote_head_oid(
+        &self,
+        path: &Path,
+        remote: &str,
+        branch: &str,
+    ) -> Result<Option<String>> {
+        let root_path = self.repo_root(path)?;
+        let refspec = format!("refs/heads/{branch}");
+        let out = self.run_in_dir(&root_path, &["ls-remote", remote, &refspec])?;
+        if !out.success() {
+            return Err(ProGitError::Process(format!(
+                "git ls-remote {remote} {refspec} failed: {}",
+                out.combined_trimmed()
+            )));
+        }
+        let oid = out
+            .stdout
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().next())
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        Ok(oid)
+    }
+
+    /// Stage and commit specified paths (used later for `.progit/` vault snapshots).
+    pub fn commit_paths(
+        &self,
+        path: &Path,
+        paths_to_add: &[&str],
+        message: &str,
+    ) -> Result<String> {
+        let root_path = self.repo_root(path)?;
+        let mut add_args = vec!["add", "--"];
+        add_args.extend_from_slice(paths_to_add);
+        let add_out = self.run_in_dir(&root_path, &add_args)?;
+        if !add_out.success() {
+            return Err(ProGitError::Process(format!(
+                "git add failed: {}",
+                add_out.combined_trimmed()
+            )));
+        }
+        let commit_out = self.run_in_dir(&root_path, &["commit", "-m", message])?;
+        if !commit_out.success() {
+            return Err(ProGitError::Process(format!(
+                "git commit failed: {}",
+                commit_out.combined_trimmed()
+            )));
+        }
+        let rev = self.run_in_dir(&root_path, &["rev-parse", "HEAD"])?;
+        if !rev.success() {
+            return Err(ProGitError::Process(
+                "git rev-parse HEAD failed".to_string(),
+            ));
+        }
+        Ok(rev.stdout.trim().to_string())
+    }
+
+    /// Clone a repository URL into `destination`.
+    pub fn clone_repo(&self, repo_url: &str, destination: &Path) -> Result<()> {
+        let resolved = self.discover()?;
+        let exe = resolved.to_string_lossy();
+        let dest = destination.to_string_lossy();
+        let out = progit_core::platform::run_command(&exe, &["clone", repo_url, dest.as_ref()])?;
+        if !out.success() {
+            return Err(ProGitError::Process(format!(
+                "git clone failed: {}",
+                out.combined_trimmed()
+            )));
+        }
+        Ok(())
+    }
 }
 
 /// Parse `git status --porcelain=v2 --branch -z` output into [`RepoStatus`].

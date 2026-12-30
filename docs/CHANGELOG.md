@@ -5,6 +5,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+### Phase 3 — 2026-12-30
+#### Added
+- `progit-git`: added `fetch`, `push`, `pull_ff_only`, `remote_head_oid` (`git ls-remote`), `commit_paths`, and `clone_repo` via real Git CLI (no force-push).
+- `progit-github`: added pure-Rust `GithubApiClient` (`reqwest` + `rustls-tls`, `secrecy::SecretString`) with `get_repo`, `create_repo`, `parse_github_repo_slug`, and interactive `gh auth login`/`logout` pass-throughs.
+- `pgh` CLI commands: `pgh github login`, `pgh github logout`, and `pgh sync [project] [--push] [--pull] [--fetch-only] [--json]`.
+- Added local TCP mock HTTP tests for GitHub API (200/404/401, no token leak) and real bare-remote `pgh sync --push` HEAD verification test.
+
 ### Phase 2 — 2026-12-30
 #### Added
 - `progit-core`: `run_command_in_dir` for argv-safe execution inside arbitrary project directories.
