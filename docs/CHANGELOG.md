@@ -5,6 +5,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+### Phase 5 — 2026-12-30
+#### Added
+- `progit-backup`: multi-chunk `XChaCha20-Poly1305` encrypted backup creation (`create_backup`), encrypted manifest loading (`load_manifest`), full cryptographic & SHA-256 verification (`verify_backup`), mandatory pre-deletion verification gate (`evaluate_deletion_gate`), and directory size calculation.
+- Added end-to-end backup → multi-chunk verify → single-byte tamper detection → missing-object detection tests.
+
 ### Phase 4 — 2026-12-30
 #### Added
 - `progit-security`: real audited `XChaCha20-Poly1305` AEAD (`PGT1` binary envelope with AAD binding), `Argon2id` KDF, `SHA-256` hashing, `bip39` 24-word recovery phrases, `OsRng` CSPRNG, and `zeroize`/`secrecy` memory-clearing wrappers.

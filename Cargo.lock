@@ -997,8 +997,14 @@ dependencies = [
  "progit-core",
  "progit-git",
  "progit-github",
+ "progit-security",
  "progit-storage",
  "progit-vault",
+ "secrecy",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "uuid",
 ]
 
 [[package]]

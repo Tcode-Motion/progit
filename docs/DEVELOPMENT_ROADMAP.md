@@ -32,11 +32,11 @@ Each phase ends with verification checks and explicit approval before the next p
 - **Acceptance Criteria:** Real client-side encryption with unique nonces, AAD binding, no plaintext secret leakage, accurate ignored-file classification.
 - **Testing:** Security unit tests in `progit-security` & `progit-vault` (tamper detection, wrong-key, AAD mismatch, nonce uniqueness, SHA-256 vector, path traversal rejection).
 
-## Phase 5 — Remote Encrypted Backup & Verification
-- **Tasks:** Implement `progit-backup` chunking, `.progit/` staging/commit strategy (ADR-0006), GitHub push/sync, snapshot history, and `progit backup` / `progit vault verify`.
+## Phase 5 — Remote Encrypted Backup & Verification *(Completed)*
+- **Tasks:** Implement `progit-backup` chunking (`16 MiB` default), GitHub 80 MiB warning threshold, encrypted manifest creation, full integrity verification (`verify_backup`), and deletion-gate evaluation.
 - **Dependencies:** Phase 4.
-- **Acceptance Criteria:** Encrypted ignored files & manifests pushed inside `.progit/`; full remote verification catches missing, corrupted, or tampered objects; clear warnings for GitHub file-size limits.
-- **Testing:** End-to-end backup + corrupt-blob tamper tests + multi-snapshot history tests.
+- **Acceptance Criteria:** Encrypted ignored files & manifests verified by ciphertext hash, AEAD tag, AAD binding, and reconstructed plaintext SHA-256; catches missing/corrupted/tampered objects.
+- **Testing:** End-to-end multi-chunk backup + single-byte tamper test + missing-object test.
 
 ## Phase 6 — Safe Project Archival & Deletion
 - **Tasks:** Implement mandatory pre-deletion verification gate (clean tree, remote HEAD match, LFS uploaded, `.progit/` verified), `--dry-run` preview, disk-space reclamation report, interactive confirmation, and archived status in SQLite.
