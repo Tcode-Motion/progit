@@ -14,7 +14,115 @@ use serde::Serialize;
 
 use progit_core::platform::{resolve_executable, run_command};
 use progit_core::redact::redact_secrets;
+use progit_core::time::utc_now_rfc3339;
 use progit_core::{ProGitError, Result};
+
+/// Detailed installation & authentication health state for the GitHub CLI control centre.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GhHealthState {
+    /// `gh` is installed, runnable, and authenticated with verified API access.
+    InstalledWorking,
+    /// `gh` executable could not be found on PATH or standard install locations.
+    NotInstalled,
+    /// `gh` exists on disk but failed to execute.
+    CannotExecute,
+    /// `gh` is installed and runnable, but authentication is required.
+    AuthRequired,
+    /// `gh` is authenticated locally, or check failed due to expired/revoked credentials or network error.
+    CheckFailed,
+}
+
+/// Verified GitHub account identity retrieved via official `gh api user` (zero token exposure).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct GhAccountProfile {
+    /// GitHub username (`login`).
+    pub login: String,
+    /// Display name, if set on GitHub.
+    pub name: Option<String>,
+    /// Public avatar URL, if available.
+    pub avatar_url: Option<String>,
+    /// Public profile URL (`html_url`).
+    pub html_url: String,
+}
+
+/// Complete non-sensitive diagnostic snapshot for Settings → GitHub & Account.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct GhDiagnostics {
+    /// Overall health state.
+    pub health_state: GhHealthState,
+    /// Configured binary path or name.
+    pub configured_path: String,
+    /// Resolved executable path on disk (checking PATH + standard OS install locations).
+    pub resolved_path: Option<PathBuf>,
+    /// Installed `gh` version line, if executable.
+    pub version: Option<String>,
+    /// GitHub host checked (e.g., `github.com`).
+    pub host: String,
+    /// Detected Git operations protocol (`https` or `ssh`).
+    pub protocol: Option<String>,
+    /// Accounts reported by `gh auth status`.
+    pub accounts: Vec<String>,
+    /// Verified API account profile from `gh api user`.
+    pub profile: Option<GhAccountProfile>,
+    /// Whether an authenticated GitHub API call succeeded.
+    pub api_reachable: bool,
+    /// RFC 3339 timestamp when this health check completed.
+    pub checked_at: String,
+    /// Redacted human-readable diagnostic detail or failure reason.
+    pub detail: Option<String>,
+}
+
+/// Discover `gh` using PATH first, then standard OS installation locations (handles GUI PATH differences).
+pub fn discover_gh_executable(configured: &str) -> Option<PathBuf> {
+    if let Some(found) = resolve_executable(configured) {
+        return Some(found);
+    }
+    if configured.trim() != "gh" {
+        return None;
+    }
+    standard_gh_locations()
+        .into_iter()
+        .find(|candidate| candidate.is_file())
+}
+
+#[cfg(target_os = "windows")]
+fn standard_gh_locations() -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+    if let Some(pf) = std::env::var_os("ProgramFiles") {
+        paths.push(PathBuf::from(pf).join("GitHub CLI").join("gh.exe"));
+    }
+    if let Some(pf86) = std::env::var_os("ProgramFiles(x86)") {
+        paths.push(PathBuf::from(pf86).join("GitHub CLI").join("gh.exe"));
+    }
+    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+        paths.push(
+            PathBuf::from(local)
+                .join("Programs")
+                .join("GitHub CLI")
+                .join("gh.exe"),
+        );
+    }
+    paths
+}
+
+#[cfg(target_os = "macos")]
+fn standard_gh_locations() -> Vec<PathBuf> {
+    vec![
+        PathBuf::from("/opt/homebrew/bin/gh"),
+        PathBuf::from("/usr/local/bin/gh"),
+        PathBuf::from("/usr/bin/gh"),
+    ]
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn standard_gh_locations() -> Vec<PathBuf> {
+    vec![
+        PathBuf::from("/usr/bin/gh"),
+        PathBuf::from("/usr/local/bin/gh"),
+        PathBuf::from("/snap/bin/gh"),
+    ]
+}
 
 /// Authentication state reported by the official `gh` CLI.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -66,9 +174,238 @@ impl GhCli {
         &self.binary_path
     }
 
-    /// Resolve the executable path on disk without running it.
+    /// Resolve the executable path on disk (checking PATH + standard OS install locations).
     pub fn discover(&self) -> Option<PathBuf> {
-        resolve_executable(&self.binary_path)
+        discover_gh_executable(&self.binary_path)
+    }
+
+    /// Perform a full, non-sensitive health check including live `gh api user` verification.
+    ///
+    /// Never runs `gh auth token` and never exposes credentials.
+    pub fn diagnostics(&self, host: &str) -> GhDiagnostics {
+        let host = if host.trim().is_empty() {
+            "github.com".to_string()
+        } else {
+            host.trim().to_string()
+        };
+        let checked_at = utc_now_rfc3339();
+
+        let Some(resolved_path) = self.discover() else {
+            return GhDiagnostics {
+                health_state: GhHealthState::NotInstalled,
+                configured_path: self.binary_path.clone(),
+                resolved_path: None,
+                version: None,
+                host,
+                protocol: None,
+                accounts: Vec::new(),
+                profile: None,
+                api_reachable: false,
+                checked_at,
+                detail: Some(
+                    "GitHub CLI (gh) was not found on PATH or standard install locations. Install from https://cli.github.com/.".to_string(),
+                ),
+            };
+        };
+
+        let exe = resolved_path.to_string_lossy();
+        let version = match run_command(&exe, &["--version"]) {
+            Ok(out) if out.success() => out
+                .stdout
+                .lines()
+                .next()
+                .map(|l| l.trim().to_string())
+                .filter(|l| !l.is_empty()),
+            Ok(out) => {
+                return GhDiagnostics {
+                    health_state: GhHealthState::CannotExecute,
+                    configured_path: self.binary_path.clone(),
+                    resolved_path: Some(resolved_path),
+                    version: None,
+                    host,
+                    protocol: None,
+                    accounts: Vec::new(),
+                    profile: None,
+                    api_reachable: false,
+                    checked_at,
+                    detail: Some(redact_secrets(&out.combined_trimmed())),
+                };
+            }
+            Err(err) => {
+                return GhDiagnostics {
+                    health_state: GhHealthState::CannotExecute,
+                    configured_path: self.binary_path.clone(),
+                    resolved_path: Some(resolved_path),
+                    version: None,
+                    host,
+                    protocol: None,
+                    accounts: Vec::new(),
+                    profile: None,
+                    api_reachable: false,
+                    checked_at,
+                    detail: Some(redact_secrets(&err.to_string())),
+                };
+            }
+        };
+
+        let auth_out = match run_command(&exe, &["auth", "status", "--hostname", &host]) {
+            Ok(out) => out,
+            Err(err) => {
+                return GhDiagnostics {
+                    health_state: GhHealthState::CheckFailed,
+                    configured_path: self.binary_path.clone(),
+                    resolved_path: Some(resolved_path),
+                    version,
+                    host,
+                    protocol: None,
+                    accounts: Vec::new(),
+                    profile: None,
+                    api_reachable: false,
+                    checked_at,
+                    detail: Some(redact_secrets(&err.to_string())),
+                };
+            }
+        };
+
+        let combined = redact_secrets(&auth_out.combined_trimmed());
+        let protocol = combined.lines().find_map(|l| {
+            let lower = l.to_ascii_lowercase();
+            if lower.contains("git operations protocol:") {
+                l.split(':').nth(1).map(|p| p.trim().to_string())
+            } else {
+                None
+            }
+        });
+        let parsed = parse_gh_auth_status(&combined, auth_out.success());
+
+        if parsed.state == AuthState::Unauthenticated {
+            return GhDiagnostics {
+                health_state: GhHealthState::AuthRequired,
+                configured_path: self.binary_path.clone(),
+                resolved_path: Some(resolved_path),
+                version,
+                host,
+                protocol,
+                accounts: Vec::new(),
+                profile: None,
+                api_reachable: false,
+                checked_at,
+                detail: parsed.summary,
+            };
+        }
+
+        if parsed.state == AuthState::Error {
+            return GhDiagnostics {
+                health_state: GhHealthState::CheckFailed,
+                configured_path: self.binary_path.clone(),
+                resolved_path: Some(resolved_path),
+                version,
+                host,
+                protocol,
+                accounts: parsed.accounts,
+                profile: None,
+                api_reachable: false,
+                checked_at,
+                detail: parsed.summary,
+            };
+        }
+
+        // Verify live API connectivity & fetch non-sensitive account profile via official `gh api user`.
+        let api_args = if host == "github.com" {
+            vec!["api", "user"]
+        } else {
+            vec!["api", "--hostname", &host, "user"]
+        };
+        match run_command(&exe, &api_args) {
+            Ok(out) if out.success() => {
+                let profile = serde_json::from_str::<serde_json::Value>(&out.stdout)
+                    .ok()
+                    .and_then(|v| {
+                        let login = v.get("login")?.as_str()?.to_string();
+                        let name = v
+                            .get("name")
+                            .and_then(|n| n.as_str())
+                            .map(str::to_string)
+                            .filter(|s| !s.is_empty());
+                        let avatar_url = v
+                            .get("avatar_url")
+                            .and_then(|n| n.as_str())
+                            .map(str::to_string);
+                        let html_url = v
+                            .get("html_url")
+                            .and_then(|n| n.as_str())
+                            .map(str::to_string)
+                            .unwrap_or_else(|| format!("https://{host}/{login}"));
+                        Some(GhAccountProfile {
+                            login,
+                            name,
+                            avatar_url,
+                            html_url,
+                        })
+                    });
+                GhDiagnostics {
+                    health_state: GhHealthState::InstalledWorking,
+                    configured_path: self.binary_path.clone(),
+                    resolved_path: Some(resolved_path),
+                    version,
+                    host,
+                    protocol,
+                    accounts: parsed.accounts,
+                    profile,
+                    api_reachable: true,
+                    checked_at,
+                    detail: Some("authenticated and verified via GitHub API".to_string()),
+                }
+            }
+            Ok(out) => GhDiagnostics {
+                health_state: GhHealthState::CheckFailed,
+                configured_path: self.binary_path.clone(),
+                resolved_path: Some(resolved_path),
+                version,
+                host,
+                protocol,
+                accounts: parsed.accounts,
+                profile: None,
+                api_reachable: false,
+                checked_at,
+                detail: Some(format!(
+                    "authenticated locally, but GitHub API verification failed: {}",
+                    redact_secrets(&out.combined_trimmed())
+                )),
+            },
+            Err(err) => GhDiagnostics {
+                health_state: GhHealthState::CheckFailed,
+                configured_path: self.binary_path.clone(),
+                resolved_path: Some(resolved_path),
+                version,
+                host,
+                protocol,
+                accounts: parsed.accounts,
+                profile: None,
+                api_reachable: false,
+                checked_at,
+                detail: Some(redact_secrets(&err.to_string())),
+            },
+        }
+    }
+
+    /// Log out of `host` using the official `gh auth logout` command (non-interactive for GUI).
+    pub fn logout_host(&self, host: &str) -> Result<()> {
+        let exe = self.require_installed()?;
+        let exe_s = exe.to_string_lossy();
+        let target_host = if host.trim().is_empty() {
+            "github.com"
+        } else {
+            host.trim()
+        };
+        let out = run_command(&exe_s, &["auth", "logout", "--hostname", target_host])?;
+        if !out.success() {
+            return Err(ProGitError::Process(format!(
+                "gh auth logout failed: {}",
+                redact_secrets(&out.combined_trimmed())
+            )));
+        }
+        Ok(())
     }
 
     /// Inspect `gh` installation, version, and authentication state safely.

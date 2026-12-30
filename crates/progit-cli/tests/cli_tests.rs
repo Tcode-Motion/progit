@@ -57,7 +57,7 @@ fn init_config_path_and_config_show_work() {
     let init_json: serde_json::Value =
         serde_json::from_slice(&init.stdout).expect("valid init json");
     assert_eq!(init_json["config_status"], "created");
-    assert_eq!(init_json["schema_version"], 2);
+    assert_eq!(init_json["schema_version"], 3);
 
     // second init is idempotent.
     let init2 = pgh_cmd(&dir)
@@ -97,7 +97,7 @@ fn init_config_path_and_config_show_work() {
         .expect("config show");
     assert!(show.status.success());
     let show_text = String::from_utf8_lossy(&show.stdout);
-    assert!(show_text.contains("schema_version = 1"));
+    assert!(show_text.contains("schema_version = 2"));
     assert!(show_text.contains("binary_path = \"git\""));
 
     let show_json = pgh_cmd(&dir)
@@ -107,7 +107,7 @@ fn init_config_path_and_config_show_work() {
     assert!(show_json.status.success());
     let cfg_val: serde_json::Value =
         serde_json::from_slice(&show_json.stdout).expect("valid config json");
-    assert_eq!(cfg_val["schema_version"], 1);
+    assert_eq!(cfg_val["schema_version"], 2);
     assert_eq!(cfg_val["github"]["default_visibility"], "private");
 }
 

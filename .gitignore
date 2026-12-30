@@ -1,5 +1,6 @@
 # Rust / Cargo build artifacts
 /target/
+**/target/
 **/*.rs.bk
 *.pdb
 
@@ -43,3 +44,7 @@ Desktop.ini
 coverage/
 *.profraw
 lcov.info
+
+# Local UI preview captures & release staging
+/screenshots/
+/release-assets/

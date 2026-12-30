@@ -4,8 +4,10 @@
 //! configurable executable paths, real Git process execution, Git LFS
 //! detection, live repository inspection, and ignored-file discovery.
 
+pub mod ops;
 pub mod repo;
 
+pub use ops::{parse_changed_files, BranchInfo, ChangedFile, CommitSummary};
 pub use repo::{
     parse_git_remotes, parse_ignored_entries, parse_porcelain_v2_status, GitRemote, RepoStatus,
 };

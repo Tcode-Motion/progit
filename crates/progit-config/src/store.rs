@@ -202,7 +202,7 @@ mod tests {
         let bad_level = dir.path().join("bad_level.toml");
         assert!(std::fs::write(
             &bad_level,
-            "schema_version = 1\n[general]\nlog_level = \"verbose\"\n"
+            "schema_version = 2\n[general]\nlog_level = \"verbose\"\n"
         )
         .is_ok());
         assert!(load(&bad_level).is_err());

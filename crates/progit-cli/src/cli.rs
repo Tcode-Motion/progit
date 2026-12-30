@@ -101,6 +101,17 @@ pub enum Commands {
         #[command(subcommand)]
         command: SetupCommand,
     },
+
+    /// Print a concise, example-driven user guide right in the terminal.
+    Guide(GuideArgs),
+}
+
+/// Arguments for `pgh guide`.
+#[derive(Debug, Args)]
+pub struct GuideArgs {
+    /// Optional topic: all, quickstart, projects, git, github, vault, backup, restore.
+    #[arg(default_value = "all")]
+    pub topic: String,
 }
 
 /// Arguments for `pgh init`.

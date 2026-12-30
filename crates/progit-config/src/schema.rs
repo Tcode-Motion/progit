@@ -7,9 +7,10 @@ use serde::{Deserialize, Serialize};
 use progit_core::{ProGitError, Result};
 
 /// Current supported configuration schema version.
-pub const CURRENT_CONFIG_VERSION: u32 = 1;
+pub const CURRENT_CONFIG_VERSION: u32 = 2;
 
 const VALID_LOG_LEVELS: &[&str] = &["error", "warn", "info", "debug", "trace"];
+const VALID_ACCENTS: &[&str] = &["cyan", "blue", "emerald", "violet", "amber"];
 
 /// Root ProGit TOML configuration.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -19,6 +20,12 @@ pub struct Config {
     pub schema_version: u32,
     /// General CLI preferences.
     pub general: GeneralConfig,
+    /// Desktop UI appearance preferences (persisted across restarts).
+    pub appearance: AppearanceConfig,
+    /// Workspace defaults and editor preferences.
+    pub workspace: WorkspaceConfig,
+    /// Backup chunking preferences.
+    pub backup: BackupConfig,
     /// Local storage path overrides.
     pub storage: StorageConfig,
     /// Official Git CLI settings.
@@ -32,6 +39,9 @@ impl Default for Config {
         Self {
             schema_version: CURRENT_CONFIG_VERSION,
             general: GeneralConfig::default(),
+            appearance: AppearanceConfig::default(),
+            workspace: WorkspaceConfig::default(),
+            backup: BackupConfig::default(),
             storage: StorageConfig::default(),
             git: GitConfig::default(),
             github: GithubConfig::default(),
@@ -55,6 +65,106 @@ impl Default for GeneralConfig {
             output_format: OutputFormat::Text,
             log_level: "info".to_string(),
         }
+    }
+}
+
+/// Desktop appearance theme option.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum ThemePreference {
+    /// Dark developer theme.
+    #[default]
+    Dark,
+    /// Light developer theme.
+    Light,
+    /// Follow OS color scheme.
+    System,
+}
+
+/// UI density option.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum UiDensity {
+    /// Standard spacing.
+    #[default]
+    Comfortable,
+    /// Denser spacing for large lists.
+    Compact,
+}
+
+/// Desktop UI appearance settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AppearanceConfig {
+    /// Theme preference (`dark`, `light`, `system`).
+    pub theme: ThemePreference,
+    /// Accent color key (`cyan`, `blue`, `emerald`, `violet`, `amber`).
+    pub accent: String,
+    /// Layout density (`comfortable`, `compact`).
+    pub density: UiDensity,
+    /// Disable non-essential transitions and motion.
+    pub reduced_motion: bool,
+}
+
+impl Default for AppearanceConfig {
+    fn default() -> Self {
+        Self {
+            theme: ThemePreference::Dark,
+            accent: "cyan".to_string(),
+            density: UiDensity::Comfortable,
+            reduced_motion: false,
+        }
+    }
+}
+
+/// Workspace defaults and UX safeguards.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WorkspaceConfig {
+    /// Optional default directory for locating projects.
+    pub default_project_dir: Option<PathBuf>,
+    /// Optional default destination directory when cloning repos.
+    pub default_clone_dir: Option<PathBuf>,
+    /// Optional default directory for external backup/export references.
+    pub default_backup_dir: Option<PathBuf>,
+    /// Require confirmation before destructive actions.
+    pub confirm_destructive: bool,
+    /// Re-open the last selected project on launch.
+    pub restore_last_project: bool,
+    /// Run environment diagnostics automatically on startup.
+    pub startup_diagnostics: bool,
+    /// Default initial branch name for newly initialized repositories.
+    pub default_branch: String,
+    /// Configured editor command (e.g., `code`).
+    pub editor_command: String,
+}
+
+impl Default for WorkspaceConfig {
+    fn default() -> Self {
+        Self {
+            default_project_dir: None,
+            default_clone_dir: None,
+            default_backup_dir: None,
+            confirm_destructive: true,
+            restore_last_project: true,
+            startup_diagnostics: true,
+            default_branch: "main".to_string(),
+            editor_command: "code".to_string(),
+        }
+    }
+}
+
+/// Encrypted backup preferences (within safe cryptographic bounds).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BackupConfig {
+    /// Chunk size in MiB (`1..=64`) to keep objects safely below GitHub's 100 MiB limit.
+    pub chunk_size_mib: u32,
+}
+
+impl Default for BackupConfig {
+    fn default() -> Self {
+        Self { chunk_size_mib: 16 }
     }
 }
 
@@ -106,6 +216,8 @@ pub struct GithubConfig {
     pub gh_binary_path: String,
     /// Prefer official `gh` CLI for GitHub integration when installed.
     pub use_gh_cli: bool,
+    /// GitHub hostname (normally `github.com`).
+    pub host: String,
     /// Default visibility for newly created GitHub repositories (future phases).
     pub default_visibility: RepoVisibility,
 }
@@ -115,6 +227,7 @@ impl Default for GithubConfig {
         Self {
             gh_binary_path: "gh".to_string(),
             use_gh_cli: true,
+            host: "github.com".to_string(),
             default_visibility: RepoVisibility::Private,
         }
     }
@@ -155,6 +268,27 @@ impl Config {
             )));
         }
 
+        let accent = self.appearance.accent.to_ascii_lowercase();
+        if !VALID_ACCENTS.contains(&accent.as_str()) {
+            return Err(ProGitError::Config(format!(
+                "invalid appearance.accent '{}'; expected one of: {}",
+                self.appearance.accent,
+                VALID_ACCENTS.join(", ")
+            )));
+        }
+
+        if self.workspace.default_branch.trim().is_empty() {
+            return Err(ProGitError::Config(
+                "workspace.default_branch must not be empty".to_string(),
+            ));
+        }
+
+        if !(1..=64).contains(&self.backup.chunk_size_mib) {
+            return Err(ProGitError::Config(
+                "backup.chunk_size_mib must be between 1 and 64".to_string(),
+            ));
+        }
+
         if self.git.binary_path.trim().is_empty() {
             return Err(ProGitError::Config(
                 "git.binary_path must not be empty".to_string(),
@@ -174,6 +308,12 @@ impl Config {
             ));
         }
 
+        if self.github.host.trim().is_empty() {
+            return Err(ProGitError::Config(
+                "github.host must not be empty".to_string(),
+            ));
+        }
+
         if let Some(ref db_path) = self.storage.database_path {
             if db_path.as_os_str().is_empty() {
                 return Err(ProGitError::Config(
@@ -186,7 +326,7 @@ impl Config {
     }
 }
 
-/// Migrate a raw TOML value to the current `Config` schema version.
+/// Migrate a raw TOML value to the current `Config` schema version (v1 -> v2).
 ///
 /// Returns `(config, migrated)` where `migrated` is `true` if the on-disk file
 /// was upgraded from an older/unversioned layout.
@@ -214,6 +354,13 @@ pub fn migrate_toml_value(mut value: toml::Value) -> Result<(Config, bool)> {
                 return Err(ProGitError::Config(format!(
                     "configuration schema_version {ver} is newer than supported version {CURRENT_CONFIG_VERSION}; please upgrade pgh"
                 )));
+            }
+            if *ver < i64::from(CURRENT_CONFIG_VERSION) {
+                table.insert(
+                    "schema_version".to_string(),
+                    toml::Value::Integer(i64::from(CURRENT_CONFIG_VERSION)),
+                );
+                migrated = true;
             }
         }
         Some(_) => {

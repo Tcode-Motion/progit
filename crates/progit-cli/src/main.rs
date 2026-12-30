@@ -137,7 +137,63 @@ fn dispatch(cli: &Cli, paths: &AppPaths) -> Result<ExitCode> {
         Commands::Setup { command } => match command {
             SetupCommand::Tools(args) => cmd_setup_tools(paths, args.check, args.yes, cli.json),
         },
+        Commands::Guide(args) => cmd_guide(&args.topic),
     }
+}
+
+fn cmd_guide(topic: &str) -> Result<ExitCode> {
+    let t = topic.trim().to_ascii_lowercase();
+    let show_all = t == "all";
+    if show_all || t == "quickstart" {
+        println!(
+            "=== ProGit (pgh) — Quick Start ===\n\
+             Tool names: git = Git CLI | gh = GitHub CLI | pgh = ProGit CLI\n\n\
+               pgh init                         # Create config.toml & SQLite DB\n\
+               pgh doctor                       # Verify OS, Git, Git LFS, gh auth, DB\n\
+               pgh setup tools --check          # Preview safe tool install plan\n"
+        );
+    }
+    if show_all || t == "projects" {
+        println!(
+            "=== Projects ===\n\
+               pgh project add . --name my-app  # Register current Git repo\n\
+               pgh project list                 # List registered projects\n\
+               pgh project info my-app          # Show branch, dirty state & ignored count\n\
+               pgh project remove my-app --yes  # Unregister (keeps local files)\n"
+        );
+    }
+    if show_all || t == "git" || t == "github" {
+        println!(
+            "=== Git & GitHub ===\n\
+               pgh git version                  # Verify git version & Git LFS\n\
+               pgh github status                # Check gh login state (never prints tokens)\n\
+               pgh github login                 # Run official interactive gh login\n\
+               pgh sync my-app --fetch-only     # Fetch & compare local vs remote HEAD\n\
+               pgh sync my-app --pull           # Safe fast-forward-only pull\n\
+               pgh sync my-app --push           # Push (no force) & verify remote HEAD\n"
+        );
+    }
+    if show_all || t == "vault" || t == "backup" {
+        println!(
+            "=== Encrypted Vault & Backups (.progit/) ===\n\
+               pgh ignored scan my-app          # Preview Important vs Regenerable ignored files\n\
+               pgh vault init my-app            # Create vault + 24-word BIP-39 recovery phrase\n\
+               pgh backup my-app                # Encrypt important ignored files (16 MiB chunks)\n\
+               pgh vault status my-app          # Show vault metadata & object counts\n\
+               pgh vault verify my-app          # Verify AEAD tags & SHA-256 integrity\n\
+               pgh vault rotate-passphrase      # Re-wrap Vault Root Key with new passphrase\n"
+        );
+    }
+    if show_all || t == "restore" {
+        println!(
+            "=== Restoration & Recovery ===\n\
+               pgh restore my-app                           # Restore using passphrase\n\
+               pgh restore my-app --recovery                # Restore using 24-word phrase\n\
+               pgh restore my-app --dest ./recovered        # Restore into alternate folder\n\n\
+             Safety: Push != Backed Up. Never delete a project before verifying .progit/.\n"
+        );
+    }
+    Ok(ExitCode::Success)
 }
 
 #[derive(Serialize)]

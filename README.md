@@ -1,77 +1,137 @@
-# ProGit (`pgh`)
+<div align="center">
+  <img src="branding/progit-logo.svg" alt="ProGit Logo — Swiss Constellation" width="112" height="112" />
+  <h1>ProGit (<code>pgh</code>)</h1>
+  <p><strong>GitHub-powered Project Storage, Encrypted Backup &amp; Workspace Manager</strong></p>
+  <p>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue.svg" alt="GPL-3.0 License" /></a>
+    <img src="https://img.shields.io/badge/rust-stable-orange.svg" alt="Rust" />
+    <img src="https://img.shields.io/badge/desktop-Tauri%202%20%2B%20React%2019-38bdf8.svg" alt="Tauri 2 + React 19" />
+    <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg" alt="Cross-platform" />
+    <img src="https://img.shields.io/badge/telemetry-zero-3fb950.svg" alt="Zero Telemetry" />
+  </p>
+  <p>
+    Reclaim gigabytes of disk space without losing a single <code>.env</code>, certificate, or signing key.<br />
+    Zero backend • Zero ProGit account • Client-side encrypted • Open Source (GPL-3.0)
+  </p>
+</div>
 
-**GitHub-powered Project Storage, Backup & Workspace Manager**
+---
 
-> **Status:** All engineering phases (0–10) implemented and verified on `main`. See [`docs/DEVELOPMENT_ROADMAP.md`](docs/DEVELOPMENT_ROADMAP.md) and [`RELEASE_CHECKLIST.md`](RELEASE_CHECKLIST.md).
+## Why ProGit?
 
-## CLI Naming Distinction
+Developers often keep hundreds of local projects occupying **10–20 GB each** while actual source code is only a few megabytes — the rest is `node_modules`, `target/`, `.venv/`, caches, and build artifacts.
+
+Simply running `git push` and deleting the folder loses **Git-ignored secrets** (`.env`, local configs, signing keys, local databases).
+
+**ProGit** solves this cleanly:
+
+- Registers local Git repositories in a fast local SQLite registry.
+- Syncs source code using the **real official `git` CLI**.
+- Discovers and classifies Git-ignored files (**Important** vs **Regenerable** vs **Unknown**).
+- Encrypts sensitive files **client-side** (`XChaCha20-Poly1305` + `Argon2id` + 24-word `BIP-39` recovery phrase) inside a hidden `.progit/` vault inside each repository.
+- Verifies **both** Git sync state and encrypted vault integrity before allowing local cleanup (**Push ≠ Backed Up**).
+- Restores everything—including ignored files in their exact original relative paths—on any machine.
+- Ships with **both** a fast CLI (`pgh`) and a **GitHub Desktop–style Tauri 2 GUI**.
 
 | Executable | Tool |
 |---|---|
 | `git` | Official Git CLI |
 | `gh` | Official GitHub CLI |
-| `pgh` | **ProGit CLI** (this project; Cargo package remains `progit-cli`) |
+| `pgh` | **ProGit CLI** |
 
-## Core CLI Commands (`pgh`)
+---
 
-```sh
-pgh --help
-pgh --version
+## One-Line Install
 
-# Setup & diagnostics
-pgh init [--force]
-pgh doctor [--json]
-pgh config show [--json]
-pgh config path [--json]
-pgh git version [--json]
-pgh github status [--json]
-pgh github login
-pgh github logout
-pgh setup tools [--check] [--yes] [--json]
-
-# Project registry & Git sync
-pgh project add [path] [--name <NAME>]
-pgh project list [--json]
-pgh project info <project> [--json]
-pgh project remove <project> [--yes]
-pgh sync [project] [--push] [--pull] [--fetch-only] [--json]
-
-# Encrypted vault (.progit/), backup, verification & recovery
-pgh ignored scan [project] [--json]
-pgh vault init [project] [--json]
-pgh vault status [project] [--json]
-pgh vault verify [project] [--backup-id <ID>] [--recovery] [--json]
-pgh vault rotate-passphrase [project] [--json]
-pgh backup [project] [--json]
-pgh restore <project> [--backup-id <ID>] [--dest <DIR>] [--recovery] [--json]
+### Windows (PowerShell)
+```powershell
+irm https://raw.githubusercontent.com/Tcode-Motion/progit/main/install.ps1 | iex
 ```
 
-## Security Highlights
+### macOS & Linux
+```sh
+curl -fsSL https://raw.githubusercontent.com/Tcode-Motion/progit/main/install.sh | sh
+```
 
-- **Zero-backend, user-owned:** No mandatory ProGit account, subscription, or proprietary cloud.
-- **Client-side AEAD:** `XChaCha20-Poly1305` (`PGT1` binary envelope) with 192-bit CSPRNG nonces and AAD binding.
-- **Key derivation & recovery:** `Argon2id` + 24-word English `BIP-39` recovery phrase wrapping the Vault Root Key (never persisted on disk).
-- **Tamper detection:** Ciphertext SHA-256 + AEAD tags + reconstructed plaintext SHA-256 verified before restoring.
-- **Path safety:** Rejects `..`, absolute paths, drive prefixes, and Windows reserved device names on restore.
-- **Safe logging:** `unsafe_code = "forbid"`, secret redaction, never runs `gh auth token` for diagnostics.
+### From Source (Any OS with Rust)
+```sh
+cargo install --git https://github.com/Tcode-Motion/progit.git progit-cli --force
+```
 
-## Desktop GUI (`apps/desktop`)
+---
 
-Tauri 2 + React 19 + TypeScript + Vite shell reusing the local `pgh` CLI engine over JSON IPC:
+## Quick Start
 
 ```sh
-cd apps/desktop
-npm install
-npm run build
+pgh init                          # Create OS config.toml & SQLite DB (schema v3)
+pgh doctor                        # Check OS, Git, Git LFS, gh auth, config & DB integrity
+pgh guide                         # Built-in concise terminal handbook
+
+pgh project add . --name my-app   # Register a local Git repo
+pgh ignored scan my-app           # Preview Important vs Regenerable ignored files
+pgh vault init my-app             # Initialize .progit/ + 24-word BIP-39 recovery phrase
+pgh backup my-app                 # Encrypt important ignored files (16 MiB chunks)
+pgh vault verify my-app           # Verify AEAD tags & SHA-256 hashes
+pgh sync my-app --push            # Push (no force) & verify remote HEAD matches local
+pgh restore my-app --recovery     # Recover byte-identical files using your 24-word phrase
 ```
+
+### Launch the Desktop GUI (No Installer Needed)
+```powershell
+.\dev-preview.ps1 -Mode tauri
+```
+Includes **Overview**, **Projects** (native folder picker & Git init), **Repositories** (Changes, unified diff viewer, commit, history, branches, remotes, ignored scan), **GitHub**, **Sync**, **Backups & Storage**, **Vault & Recovery**, **Activity History**, and an **8-tab Settings Control Centre** with live Dark/Light/System themes, accent colors, and built-in **User Guide**.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart TD
+    CLI["pgh CLI (progit-cli)"] --> Core["progit-core / config / storage"]
+    GUI["Desktop GUI (Tauri 2 + React 19)"] --> Core
+    GUI --> Git["progit-git (Real git CLI)"]
+    GUI --> GH["progit-github (gh CLI + REST API)"]
+    GUI --> Vault["progit-vault / backup / restore"]
+    Vault --> Sec["progit-security (XChaCha20-Poly1305 + Argon2id + BIP-39)"]
+```
+
+- **No `unsafe` Rust:** Workspace enforces `unsafe_code = "forbid"`.
+- **No custom crypto:** Audited RustCrypto (`chacha20poly1305`, `argon2`, `sha2`), `bip39`, `secrecy`, `zeroize`.
+- **No ProGit server:** You own your GitHub repos, your encrypted vaults, and your offline recovery phrase.
+- **Direct crate reuse:** The Tauri 2 desktop app links directly to the Rust libraries — zero shell interpolation and zero secret CLI arguments.
+
+---
+
+## Security & Privacy
+
+- Read [SECURITY.md](SECURITY.md) to report vulnerabilities privately.
+- Read [PRIVACY.md](PRIVACY.md) — **zero telemetry, zero analytics, zero tracking**.
+- **Remember:** `.progit/` being hidden is usability only, **not** a security boundary. All sensitive metadata and file chunks are encrypted client-side with unique 192-bit CSPRNG nonces and AAD binding.
+
+---
 
 ## Documentation
 
-- [AGENTS.md](AGENTS.md) • [Architecture](docs/ARCHITECTURE.md) • [Security Model](docs/SECURITY_MODEL.md)
-- [Data Format](docs/DATA_FORMAT.md) • [CLI Specification](docs/CLI_SPECIFICATION.md) • [Platform Support](docs/PLATFORM_SUPPORT.md)
-- [Roadmap](docs/DEVELOPMENT_ROADMAP.md) • [Decisions](docs/DECISIONS.md) • [Changelog](docs/CHANGELOG.md)
-- [Known Limitations](docs/KNOWN_LIMITATIONS.md) • [Release Checklist](RELEASE_CHECKLIST.md)
+| Guide | Link |
+|---|---|
+| Complete User Guide & Examples | [docs/COMPLETE_USER_GUIDE.md](docs/COMPLETE_USER_GUIDE.md) |
+| Desktop GUI User Guide | [docs/GUI_USER_GUIDE.md](docs/GUI_USER_GUIDE.md) |
+| CLI Specification | [docs/CLI_SPECIFICATION.md](docs/CLI_SPECIFICATION.md) |
+| Security Model | [docs/SECURITY_MODEL.md](docs/SECURITY_MODEL.md) |
+| `.progit/` Vault Data Format | [docs/DATA_FORMAT.md](docs/DATA_FORMAT.md) |
+| Architecture | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| Roadmap | [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md) |
+| Changelog | [docs/CHANGELOG.md](docs/CHANGELOG.md) |
+| Contributing | [CONTRIBUTING.md](CONTRIBUTING.md) |
+| Code of Conduct | [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) |
+
+---
 
 ## License
 
-Dual-licensed under MIT OR Apache-2.0.
+ProGit is free and open-source software licensed under the **GNU General Public License v3.0 (`GPL-3.0-only`)**. See [LICENSE](LICENSE).
+
+<p align="center">
+  <sub>Backup concept mark: <img src="branding/backup/progit-logo-backup.svg" alt="Vault Cube" width="18" height="18" align="absmiddle" /> Vault Cube</sub>
+</p>

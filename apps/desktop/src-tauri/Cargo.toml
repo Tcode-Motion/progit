@@ -1,14 +1,29 @@
+[workspace]
+
 [package]
 name = "progit-desktop"
 version = "0.1.0"
 edition = "2021"
-license = "MIT OR Apache-2.0"
-description = "Tauri 2 desktop GUI shell for ProGit (reuses pgh JSON CLI / core crates)."
+license = "GPL-3.0-only"
+description = "Tauri 2 desktop GUI for ProGit reusing core Rust crates directly."
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+progit-backup = { path = "../../../crates/progit-backup" }
+progit-config = { path = "../../../crates/progit-config" }
+progit-core = { path = "../../../crates/progit-core" }
+progit-git = { path = "../../../crates/progit-git" }
+progit-github = { path = "../../../crates/progit-github" }
+progit-restore = { path = "../../../crates/progit-restore" }
+progit-security = { path = "../../../crates/progit-security" }
+progit-storage = { path = "../../../crates/progit-storage" }
+progit-vault = { path = "../../../crates/progit-vault" }
+secrecy = "0.10"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+uuid = { version = "1", features = ["v4"] }
+zeroize = "1"

@@ -3,7 +3,7 @@
 //! No plaintext API tokens, passwords, or encryption keys are ever stored here.
 
 /// Current latest SQLite schema version.
-pub const CURRENT_SCHEMA_VERSION: u32 = 2;
+pub const CURRENT_SCHEMA_VERSION: u32 = 3;
 
 /// A single versioned SQL migration.
 pub struct Migration {
@@ -48,6 +48,21 @@ pub const MIGRATIONS: &[Migration] = &[
                 last_backup_at TEXT,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
+            );
+        ",
+    },
+    Migration {
+        version: 3,
+        name: "activity_log",
+        sql: "
+            CREATE TABLE IF NOT EXISTS activity_log (
+                id TEXT PRIMARY KEY,
+                project_id TEXT,
+                operation TEXT NOT NULL,
+                status TEXT NOT NULL,
+                summary TEXT NOT NULL,
+                started_at TEXT NOT NULL,
+                finished_at TEXT NOT NULL
             );
         ",
     },
