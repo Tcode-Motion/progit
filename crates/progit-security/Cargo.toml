@@ -1,0 +1,13 @@
+[package]
+name = "progit-security"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Cryptographic primitives, key derivation, recovery credentials, OS keyring integration, and safe secret handling."
+
+[dependencies]
+progit-core.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,13 @@
+[package]
+name = "progit-storage"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Local SQLite registry and metadata persistence layer for ProGit."
+
+[dependencies]
+progit-core.workspace = true
+
+[lints]
+workspace = true

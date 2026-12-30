@@ -1,0 +1,17 @@
+[package]
+name = "progit-restore"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Project restoration and disaster-recovery orchestration pipeline for ProGit."
+
+[dependencies]
+progit-core.workspace = true
+progit-git.workspace = true
+progit-github.workspace = true
+progit-vault.workspace = true
+progit-storage.workspace = true
+
+[lints]
+workspace = true

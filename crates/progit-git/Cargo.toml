@@ -1,0 +1,13 @@
+[package]
+name = "progit-git"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Git CLI integration for repository status, sync checks, ignored-file discovery, and LFS awareness."
+
+[dependencies]
+progit-core.workspace = true
+
+[lints]
+workspace = true

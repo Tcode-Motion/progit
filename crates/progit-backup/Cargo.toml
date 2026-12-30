@@ -1,0 +1,17 @@
+[package]
+name = "progit-backup"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Backup orchestration pipeline for ignored files, encryption, upload, and pre-deletion verification."
+
+[dependencies]
+progit-core.workspace = true
+progit-git.workspace = true
+progit-github.workspace = true
+progit-vault.workspace = true
+progit-storage.workspace = true
+
+[lints]
+workspace = true

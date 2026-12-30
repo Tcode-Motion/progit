@@ -1,0 +1,10 @@
+[package]
+name = "progit-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Core domain types, identifiers, error contracts, and platform abstraction traits for ProGit."
+
+[lints]
+workspace = true

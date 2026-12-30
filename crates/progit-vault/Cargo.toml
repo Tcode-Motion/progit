@@ -1,0 +1,15 @@
+[package]
+name = "progit-vault"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Encrypted `.progit/` vault format, manifests, integrity verification, and recovery metadata."
+
+[dependencies]
+progit-core.workspace = true
+progit-security.workspace = true
+progit-storage.workspace = true
+
+[lints]
+workspace = true

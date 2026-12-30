@@ -1,0 +1,49 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/progit-cli",
+    "crates/progit-core",
+    "crates/progit-config",
+    "crates/progit-storage",
+    "crates/progit-security",
+    "crates/progit-git",
+    "crates/progit-github",
+    "crates/progit-vault",
+    "crates/progit-backup",
+    "crates/progit-restore",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/Tcode-Motion/progit"
+authors = ["ProGit Contributors"]
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+
+[workspace.dependencies]
+# Internal workspace crates
+progit-core = { path = "crates/progit-core" }
+progit-config = { path = "crates/progit-config" }
+progit-storage = { path = "crates/progit-storage" }
+progit-security = { path = "crates/progit-security" }
+progit-git = { path = "crates/progit-git" }
+progit-github = { path = "crates/progit-github" }
+progit-vault = { path = "crates/progit-vault" }
+progit-backup = { path = "crates/progit-backup" }
+progit-restore = { path = "crates/progit-restore" }
+
+# Vetted external dependencies are added to individual crates in the phase
+# where they are first used. See docs/DECISIONS.md (ADR-0005) for the full
+# evaluated dependency table (clap, tokio, serde, serde_json, rusqlite,
+# reqwest w/ rustls-tls, chacha20poly1305/aes-gcm, argon2, zeroize, secrecy,
+# keyring, sha2, uuid, tracing, anyhow, thiserror, tempfile).
