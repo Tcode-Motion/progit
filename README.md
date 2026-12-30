@@ -14,13 +14,16 @@
 
   <p>
     <a href="https://github.com/Tcode-Motion/progit/releases/latest/download/pgh-x86_64-pc-windows-msvc.exe">
-      <img src="https://img.shields.io/badge/Download%20CLI%20(Windows)-pgh.exe-0969da?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows CLI" />
+      <img src="https://img.shields.io/badge/Windows-pgh.exe-0969da?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows CLI" />
+    </a>
+    <a href="https://github.com/Tcode-Motion/progit/releases/latest/download/pgh-aarch64-apple-darwin">
+      <img src="https://img.shields.io/badge/macOS_(ARM64)-pgh-1f2328?style=for-the-badge&logo=apple&logoColor=white" alt="Download macOS CLI" />
+    </a>
+    <a href="https://github.com/Tcode-Motion/progit/releases/latest/download/pgh-x86_64-unknown-linux-gnu">
+      <img src="https://img.shields.io/badge/Linux_(x86__64)-pgh-e95420?style=for-the-badge&logo=linux&logoColor=white" alt="Download Linux CLI" />
     </a>
     <a href="https://github.com/Tcode-Motion/progit/releases/latest">
-      <img src="https://img.shields.io/badge/All%20Releases%20%26%20Checksums-GitHub%20Releases-24292f?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Releases" />
-    </a>
-    <a href="#desktop-gui">
-      <img src="https://img.shields.io/badge/Desktop%20GUI-Tauri%202%20%2B%20React%2019-38bdf8?style=for-the-badge" alt="Desktop GUI" />
+      <img src="https://img.shields.io/badge/All%20Releases%20%26%20SHA--256-GitHub-24292f?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Releases" />
     </a>
   </p>
 
@@ -88,8 +91,9 @@ Simply running `git push` and deleting the local folder loses **Git-ignored file
 | Platform | Target | Download |
 |---|---|---|
 | **Windows (CLI)** | `x86_64-pc-windows-msvc` | [Download `pgh.exe`](https://github.com/Tcode-Motion/progit/releases/latest/download/pgh-x86_64-pc-windows-msvc.exe) • [SHA-256](https://github.com/Tcode-Motion/progit/releases/latest/download/pgh-x86_64-pc-windows-msvc.exe.sha256) |
-| **Desktop GUI** | Tauri 2 + React 19 | [Run locally via `dev-preview.ps1`](docs/GUI_PREVIEW.md) *(prebuilt signed MSIX coming once code-signing cert is configured)* |
-| **macOS & Linux** | All arches | One-line installer below (builds from source via Cargo until CI runners are enabled) |
+| **macOS Apple Silicon (CLI)** | `aarch64-apple-darwin` | [Download `pgh`](https://github.com/Tcode-Motion/progit/releases/latest/download/pgh-aarch64-apple-darwin) • [SHA-256](https://github.com/Tcode-Motion/progit/releases/latest/download/pgh-aarch64-apple-darwin.sha256) |
+| **Linux (CLI)** | `x86_64-unknown-linux-gnu` | [Download `pgh`](https://github.com/Tcode-Motion/progit/releases/latest/download/pgh-x86_64-unknown-linux-gnu) • [SHA-256](https://github.com/Tcode-Motion/progit/releases/latest/download/pgh-x86_64-unknown-linux-gnu.sha256) |
+| **Desktop GUI** | Tauri 2 + React 19 | [Run locally via `dev-preview.ps1`](docs/GUI_PREVIEW.md) *(no prebuilt installer attached yet)* |
 
 ### One-Line Installers
 
