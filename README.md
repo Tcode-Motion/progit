@@ -1,7 +1,8 @@
 <div align="center">
-  <img src="branding/progit-logo.svg" alt="ProGit Logo" width="112" height="112" />
+  <img src="branding/progit-logo.svg" alt="ProGit Logo" width="108" height="108" />
   <h1>ProGit (<code>pgh</code>)</h1>
   <p><strong>GitHub-powered Project Storage, Encrypted Backup &amp; Workspace Manager</strong></p>
+
   <p>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue.svg" alt="GPL-3.0 License" /></a>
     <a href="https://github.com/Tcode-Motion/progit/releases/latest"><img src="https://img.shields.io/github/v/release/Tcode-Motion/progit?color=38bdf8" alt="Latest Release" /></a>
@@ -10,12 +11,27 @@
     <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg" alt="Cross-platform" />
     <img src="https://img.shields.io/badge/telemetry-zero-3fb950.svg" alt="Zero Telemetry" />
   </p>
+
+  <p>
+    <a href="https://github.com/Tcode-Motion/progit/releases/latest/download/pgh-x86_64-pc-windows-msvc.exe">
+      <img src="https://img.shields.io/badge/Download%20CLI%20(Windows)-pgh.exe-0969da?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows CLI" />
+    </a>
+    <a href="https://github.com/Tcode-Motion/progit/releases/latest">
+      <img src="https://img.shields.io/badge/All%20Releases%20%26%20Checksums-GitHub%20Releases-24292f?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Releases" />
+    </a>
+    <a href="#desktop-gui">
+      <img src="https://img.shields.io/badge/Desktop%20GUI-Tauri%202%20%2B%20React%2019-38bdf8?style=for-the-badge" alt="Desktop GUI" />
+    </a>
+  </p>
+
   <p>
     Reclaim gigabytes of disk space without losing a single <code>.env</code>, certificate, or signing key.<br />
-    <strong>Zero backend</strong> • <strong>No account required</strong> • <strong>Client-side encrypted</strong> • <strong>Open Source (GPL-3.0)</strong>
+    <strong>Zero backend</strong> • <strong>No ProGit account</strong> • <strong>Client-side encrypted</strong> • <strong>Open Source (GPL-3.0)</strong>
   </p>
+
   <p>
-    <a href="#one-line-install">Install</a> •
+    <a href="#screenshots">Screenshots</a> •
+    <a href="#install">Install</a> •
     <a href="#quick-start">Quick Start</a> •
     <a href="#desktop-gui">Desktop GUI</a> •
     <a href="#security--privacy">Security</a> •
@@ -25,15 +41,31 @@
 
 ---
 
+## Screenshots
+
+| Dark Mode — Overview | Light Mode — Overview |
+| :---: | :---: |
+| ![ProGit Overview Dark](docs/images/overview-dark.png) | ![ProGit Overview Light](docs/images/overview-light.png) |
+
+| Projects & Folder Inspector | GitHub Integration |
+| :---: | :---: |
+| ![ProGit Projects](docs/images/projects-dark.png) | ![ProGit GitHub](docs/images/github-dark.png) |
+
+| Encrypted Vault (`.progit/`) | Settings Control Centre |
+| :---: | :---: |
+| ![ProGit Vault](docs/images/vault-dark.png) | ![ProGit Settings](docs/images/settings-dark.png) |
+
+---
+
 ## Why ProGit?
 
-Software projects routinely consume **10–20 GB each** while actual source code is only a few megabytes — the rest is `node_modules`, `target/`, `.venv/`, caches, and build outputs.
+Developers often keep hundreds of local projects occupying **10–20 GB each** while actual source code is only a few megabytes — the rest is `node_modules`, `target/`, `.venv/`, caches, and build outputs.
 
 Simply running `git push` and deleting the local folder loses **Git-ignored files** (`.env`, signing keys, local configs, certificates, local databases).
 
-**ProGit** gives developers a safe, zero-backend workflow:
+**ProGit** solves this cleanly with **zero backend**:
 
-- Registers local Git repositories in a fast, local SQLite registry.
+- Registers local Git repositories in a fast local SQLite registry.
 - Syncs source code with the **real official `git` CLI** and integrates with official **`gh` CLI**.
 - Discovers and classifies Git-ignored files (**Important** vs **Regenerable** vs **Unknown**).
 - Encrypts sensitive files **client-side** (`XChaCha20-Poly1305` + `Argon2id` + 24-word `BIP-39` recovery phrase) inside a hidden `.progit/` vault inside each repository.
@@ -49,28 +81,39 @@ Simply running `git push` and deleting the local folder loses **Git-ignored file
 
 ---
 
-## One-Line Install
+## Install
 
-### Windows (PowerShell)
+### Direct Downloads (GitHub Releases)
+
+| Platform | Target | Download |
+|---|---|---|
+| **Windows (CLI)** | `x86_64-pc-windows-msvc` | [Download `pgh.exe`](https://github.com/Tcode-Motion/progit/releases/latest/download/pgh-x86_64-pc-windows-msvc.exe) • [SHA-256](https://github.com/Tcode-Motion/progit/releases/latest/download/pgh-x86_64-pc-windows-msvc.exe.sha256) |
+| **Desktop GUI** | Tauri 2 + React 19 | [Run locally via `dev-preview.ps1`](docs/GUI_PREVIEW.md) *(prebuilt signed MSIX coming once code-signing cert is configured)* |
+| **macOS & Linux** | All arches | One-line installer below (builds from source via Cargo until CI runners are enabled) |
+
+### One-Line Installers
+
+**Windows (PowerShell):**
 ```powershell
 irm https://raw.githubusercontent.com/Tcode-Motion/progit/main/install.ps1 | iex
 ```
 
-### macOS & Linux
+**macOS & Linux:**
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Tcode-Motion/progit/main/install.sh | sh
 ```
 
-### From Source (Any OS with Rust)
+**From Source (Any OS with Rust):**
 ```sh
 cargo install --git https://github.com/Tcode-Motion/progit.git progit-cli --force
 ```
 
 ### Update Anytime
 ```sh
-pgh update            # Check, verify SHA-256 & install latest release
+pgh update            # Check, verify SHA-256 & install the latest release
 pgh update --check    # Read-only update check (--json supported)
 ```
+> Both the CLI (`pgh`) and the Desktop GUI automatically notify you when a newer release is published on GitHub.
 
 ---
 
@@ -97,20 +140,22 @@ pgh restore my-app --recovery     # Recover byte-identical files using your 24-w
 Launch the native **Tauri 2 + React 19** desktop app without installing any MSI/MSIX:
 
 ```powershell
+git clone https://github.com/Tcode-Motion/progit.git
+cd progit
 .\dev-preview.ps1 -Mode tauri
 ```
 
-| Feature | Included |
+| Section | What You Can Do |
 |---|---|
 | **Overview** | Live project count, health checks, GitHub auth state, one-click update popup |
 | **Projects** | Native OS folder picker, non-destructive inspection, Git init wizard, register/unregister |
-| **Repositories** | Changes list, syntax-highlighted unified diff viewer, stage/unstage/discard, commit, history, branches, remotes, ignored scan |
+| **Repositories** | Changes list, unified diff viewer, stage/unstage/discard, commit, history, branches, remotes, ignored scan |
 | **GitHub** | Live `gh` account identity (avatar, `@username`, API check), connect/disconnect, clone & register |
 | **Sync** | Safe Fetch, Pull (`--ff-only`), and non-force Push with remote HEAD verification |
 | **Backups & Storage** | Encrypt important ignored files, measure local vs vault size, mandatory pre-deletion gate |
 | **Vault & Recovery** | Initialize `.progit/`, verify integrity, rotate passphrase, restore with 24-word phrase |
 | **Activity** | Persisted non-sensitive SQLite operation log (zero secrets) |
-| **Settings Control Centre** | 8 tabs: General, Appearance (Dark/Light/System + 5 accents), Git, GitHub & Account, Storage & Backups, Security, Diagnostics, User Guide & About |
+| **Settings Control Centre** | General, Appearance (Dark/Light/System + 5 accents), Git, GitHub & Account, Storage & Backups, Security, Diagnostics, User Guide & About |
 
 ---
 
@@ -127,8 +172,8 @@ flowchart TD
 ```
 
 - **No `unsafe` Rust:** Workspace enforces `unsafe_code = "forbid"`.
-- **No custom cryptography:** Uses audited RustCrypto crates (`chacha20poly1305`, `argon2`, `sha2`), `bip39`, `secrecy`, and `zeroize`.
-- **Zero backend:** You own your GitHub repositories, encrypted vaults, and offline recovery phrase.
+- **No custom cryptography:** Audited RustCrypto (`chacha20poly1305`, `argon2`, `sha2`), `bip39`, `secrecy`, and `zeroize`.
+- **Zero backend:** You own your GitHub repos, encrypted vaults, and offline recovery phrase.
 - **Direct crate integration:** The Tauri 2 app links directly to shared Rust crates — zero shell interpolation and zero secret CLI arguments.
 
 ---
@@ -147,6 +192,7 @@ flowchart TD
 |---|---|
 | Complete User Guide & Examples | [docs/COMPLETE_USER_GUIDE.md](docs/COMPLETE_USER_GUIDE.md) |
 | Desktop GUI User Guide | [docs/GUI_USER_GUIDE.md](docs/GUI_USER_GUIDE.md) |
+| Desktop GUI Preview (No Install) | [docs/GUI_PREVIEW.md](docs/GUI_PREVIEW.md) |
 | CLI Specification | [docs/CLI_SPECIFICATION.md](docs/CLI_SPECIFICATION.md) |
 | Security Model | [docs/SECURITY_MODEL.md](docs/SECURITY_MODEL.md) |
 | `.progit/` Vault Data Format | [docs/DATA_FORMAT.md](docs/DATA_FORMAT.md) |
