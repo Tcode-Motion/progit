@@ -233,12 +233,13 @@ impl GitCli {
         Ok(rev.stdout.trim().to_string())
     }
 
-    /// Clone a repository URL into `destination`.
+    /// Clone a repository URL into `destination` (strips Windows `\\?\` verbatim prefix).
     pub fn clone_repo(&self, repo_url: &str, destination: &Path) -> Result<()> {
         let resolved = self.discover()?;
         let exe = resolved.to_string_lossy();
-        let dest = destination.to_string_lossy();
-        let out = progit_core::platform::run_command(&exe, &["clone", repo_url, dest.as_ref()])?;
+        let raw_dest = destination.to_string_lossy();
+        let clean_dest = raw_dest.strip_prefix(r"\\?\").unwrap_or(raw_dest.as_ref());
+        let out = progit_core::platform::run_command(&exe, &["clone", repo_url, clean_dest])?;
         if !out.success() {
             return Err(ProGitError::Process(format!(
                 "git clone failed: {}",

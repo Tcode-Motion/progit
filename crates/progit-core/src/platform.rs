@@ -214,6 +214,17 @@ pub fn run_command<S: AsRef<OsStr>>(program: &str, args: &[S]) -> Result<Command
     run_command_impl(program, None, args)
 }
 
+/// Strip Windows extended-length verbatim path prefix (`\\?\`) so external tools
+/// such as `git.exe` and Explorer accept the path cleanly. No-op on Unix.
+pub fn clean_verbatim_path(path: &Path) -> PathBuf {
+    let raw = path.to_string_lossy();
+    if let Some(stripped) = raw.strip_prefix(r"\\?\") {
+        PathBuf::from(stripped)
+    } else {
+        path.to_path_buf()
+    }
+}
+
 /// Execute an external program inside `working_dir` with an argument vector (no shell).
 pub fn run_command_in_dir<S: AsRef<OsStr>>(
     program: &str,
@@ -241,7 +252,14 @@ fn run_command_impl<S: AsRef<OsStr>>(
         .stderr(Stdio::piped());
 
     if let Some(dir) = working_dir {
-        cmd.current_dir(dir);
+        let clean = clean_verbatim_path(dir);
+        if !clean.is_dir() {
+            return Err(ProGitError::Path(format!(
+                "directory '{}' does not exist locally (clone this project first)",
+                clean.display()
+            )));
+        }
+        cmd.current_dir(&clean);
     }
 
     let output = cmd
@@ -352,5 +370,25 @@ mod tests {
     #[test]
     fn run_command_rejects_empty_program() {
         assert!(run_command("", &["--version"]).is_err());
+    }
+
+    #[test]
+    fn clean_verbatim_path_strips_windows_prefix() {
+        let p = Path::new(r"\\?\D:\OneDrive\Documents\progit");
+        assert_eq!(
+            clean_verbatim_path(p),
+            PathBuf::from(r"D:\OneDrive\Documents\progit")
+        );
+        let normal = Path::new("relative/dir");
+        assert_eq!(clean_verbatim_path(normal), PathBuf::from("relative/dir"));
+    }
+
+    #[test]
+    fn run_command_in_dir_rejects_missing_directory_cleanly() {
+        let missing = Path::new("this-directory-does-not-exist-progit-test");
+        let err = run_command_in_dir("git", missing, &["status"]);
+        assert!(err.is_err());
+        let msg = err.err().map(|e| e.to_string()).unwrap_or_default();
+        assert!(msg.contains("does not exist locally"));
     }
 }

@@ -9,12 +9,14 @@ import {
   ActivityRecord, DoctorDto, FolderInspection, GhStatus, ProGitConfig, ProjectRecord,
   StorageSummary, UpdateCheckResult, VaultStatus, api, formatBytes, isTauriRuntime, pickFolder,
 } from "./lib/api";
+import { LaunchpadView } from "./views/LaunchpadView";
 import { RepositoryView } from "./views/RepositoryView";
 import { SettingsView } from "./views/SettingsView";
 
-type Section = "overview" | "projects" | "repositories" | "github" | "sync" | "backups" | "vault" | "activity" | "settings";
+type Section = "launchpad" | "overview" | "projects" | "repositories" | "github" | "sync" | "backups" | "vault" | "activity" | "settings";
 
 const NAV_ITEMS: { id: Section; label: string; icon: typeof LayoutDashboard }[] = [
+  { id: "launchpad", label: "Launchpad", icon: FolderPlus },
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "projects", label: "Projects", icon: FolderGit2 },
   { id: "repositories", label: "Repositories", icon: GitBranch },
@@ -28,7 +30,7 @@ const NAV_ITEMS: { id: Section; label: string; icon: typeof LayoutDashboard }[] 
 
 export default function App() {
   const tauri = isTauriRuntime();
-  const [section, setSection] = useState<Section>("overview");
+  const [section, setSection] = useState<Section>("launchpad");
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [collapsed, setCollapsed] = useState(false);
   const [search, setSearch] = useState("");
@@ -102,11 +104,14 @@ export default function App() {
       } else {
         setTheme(window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
       }
-      if (list.length > 0 && !activeProjectId) setActiveProjectId(list[0].id);
+      if (list.length > 0) {
+        const preferred = list.find((p) => p.location_state !== "cloud" && p.status !== "archived") ?? list[0];
+        setActiveProjectId((cur) => cur || preferred.id);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
-  }, [tauri, activeProjectId]);
+  }, [tauri]);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
@@ -260,7 +265,40 @@ export default function App() {
               </div>
             </div>
           )}
-          {error && <div className="banner err">{error}</div>}
+          {error && (
+            <div className="banner err" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+              <span>{error}</span>
+              <button className="btn" onClick={() => setError(null)}>Dismiss</button>
+            </div>
+          )}
+
+          {section === "launchpad" && (
+            <LaunchpadView
+              projects={filteredProjects}
+              onRefresh={refreshAll}
+              onSelectProject={(p, target) => {
+                setActiveProjectId(p.id);
+                setSection(target);
+              }}
+              onCloneCloud={async (p) => {
+                if (!p.remote_url) return;
+                try {
+                  await api.gitCloneAndRegister(p.remote_url, p.local_path, p.name);
+                  notify(`Cloned ${p.name}`);
+                  await refreshAll();
+                } catch (e) {
+                  setError(e instanceof Error ? e.message : String(e));
+                }
+              }}
+              onOpenFolder={async (p) => {
+                try {
+                  await api.openInExplorer(p);
+                } catch (e) {
+                  setError(e instanceof Error ? e.message : String(e));
+                }
+              }}
+            />
+          )}
 
           {section === "overview" && (
             <section>

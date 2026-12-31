@@ -59,6 +59,11 @@ export interface ProjectRecord {
   remote_url?: string | null;
   default_branch?: string | null;
   last_backup_at?: string | null;
+  app_name?: string | null;
+  description?: string | null;
+  visibility?: string | null;
+  project_group?: "main" | "archived";
+  location_state?: "local" | "cloud";
   created_at: string;
   updated_at: string;
 }
@@ -287,5 +292,7 @@ export const api = {
     }),
   storageSummary: (projectId: string) => invoke<StorageSummary>("storage_summary", { projectId }),
   deletionGateCheck: (path: string, passphrase: string) => invoke<DeletionGateReport>("deletion_gate_check", { path, passphrase }),
+  workspaceKeyGenerate: () => invoke<string>("workspace_key_generate"),
+  workspaceKeyLogin: (key: string) => invoke<string>("workspace_key_login", { key }),
   activityList: (limit = 50) => invoke<ActivityRecord[]>("activity_list", { limit }),
 };

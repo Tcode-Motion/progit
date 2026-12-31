@@ -3,7 +3,7 @@
 //! No plaintext API tokens, passwords, or encryption keys are ever stored here.
 
 /// Current latest SQLite schema version.
-pub const CURRENT_SCHEMA_VERSION: u32 = 3;
+pub const CURRENT_SCHEMA_VERSION: u32 = 4;
 
 /// A single versioned SQL migration.
 pub struct Migration {
@@ -64,6 +64,17 @@ pub const MIGRATIONS: &[Migration] = &[
                 started_at TEXT NOT NULL,
                 finished_at TEXT NOT NULL
             );
+        ",
+    },
+    Migration {
+        version: 4,
+        name: "workspace_launcher_fields",
+        sql: "
+            ALTER TABLE projects ADD COLUMN app_name TEXT;
+            ALTER TABLE projects ADD COLUMN description TEXT;
+            ALTER TABLE projects ADD COLUMN visibility TEXT;
+            ALTER TABLE projects ADD COLUMN project_group TEXT NOT NULL DEFAULT 'main';
+            ALTER TABLE projects ADD COLUMN location_state TEXT NOT NULL DEFAULT 'local';
         ",
     },
 ];

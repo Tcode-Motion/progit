@@ -1092,6 +1092,7 @@ dependencies = [
  "rand 0.8.8",
  "secrecy",
  "serde",
+ "serde_json",
  "sha2",
  "zeroize",
 ]

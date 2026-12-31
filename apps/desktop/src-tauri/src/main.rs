@@ -30,7 +30,8 @@ use progit_git::{BranchInfo, ChangedFile, CommitSummary, GitCli, GitInfo, RepoSt
 use progit_github::{check_latest_release, GhCli, GhDiagnostics, GhStatus, UpdateCheckResult};
 use progit_restore::{restore_backup, RestoreReport};
 use progit_storage::{
-    inspect_file, ActivityRecord, Database, NewProject, ProjectRecord, CURRENT_SCHEMA_VERSION,
+    inspect_file, ActivityRecord, Database, LocationState, NewProject, ProjectGroup, ProjectRecord,
+    CURRENT_SCHEMA_VERSION,
 };
 use progit_vault::{
     classify_ignored_path, ClassifiedIgnored, IgnoredClass, Vault, VaultStatus,
@@ -475,15 +476,17 @@ async fn project_add(app: AppHandle, path: String, name: Option<String>) -> Resu
     tauri::async_runtime::spawn_blocking(move || {
         let (_, cfg, db) = open_ctx()?;
         let canon = std::fs::canonicalize(path.trim()).map_err(err_str)?;
+        let clean = progit_core::platform::clean_verbatim_path(&canon);
         let git = GitCli::new(cfg.git.binary_path);
-        let st = git.inspect_repo(&canon).map_err(err_str)?;
-        let default_name = canon.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "project".into());
+        let st = git.inspect_repo(&clean).map_err(err_str)?;
+        let default_name = clean.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "project".into());
         let final_name = name.filter(|s| !s.trim().is_empty()).unwrap_or(default_name);
         let rec = db.add_project(&NewProject {
             name: final_name,
-            local_path: canon.display().to_string(),
+            local_path: clean.display().to_string(),
             remote_url: st.primary_remote_url().map(str::to_string),
             default_branch: st.branch,
+            ..NewProject::default()
         }).map_err(err_str)?;
         record_op(&db, Some(&rec.id), "project_add", "success", &format!("Registered {}", rec.name));
         emit_op(&app, "project_add", "done", &format!("Registered {}", rec.name));
@@ -519,9 +522,9 @@ async fn project_remove(id: String) -> Result<bool, String> {
 
 #[tauri::command]
 async fn open_in_explorer(path: String) -> Result<(), String> {
-    let target = PathBuf::from(path.trim());
+    let target = progit_core::platform::clean_verbatim_path(Path::new(path.trim()));
     if !target.exists() {
-        return Err("path does not exist".into());
+        return Err(format!("Path does not exist: {}", target.display()));
     }
     #[cfg(target_os = "windows")]
     let res = Command::new("explorer").arg(&target).spawn();
@@ -612,7 +615,8 @@ async fn git_commit(path: String, message: String) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let (_, cfg, db) = open_ctx()?;
         let oid = GitCli::new(cfg.git.binary_path).commit_staged(Path::new(&path), &message).map_err(err_str)?;
-        record_op(&db, None, "git_commit", "success", &format!("Created commit {}", &oid.chars().take(7).collect::<String>()));
+        let short = oid.chars().take(7).collect::<String>();
+        record_op(&db, None, "git_commit", "success", &format!("Created commit {short}"));
         Ok(oid)
     })
     .await
@@ -728,18 +732,30 @@ async fn git_clone_and_register(app: AppHandle, repo_url: String, destination: S
     tauri::async_runtime::spawn_blocking(move || {
         emit_op(&app, "clone", "running", "Cloning repository...");
         let (_, cfg, db) = open_ctx()?;
-        let dest = PathBuf::from(destination.trim());
+        let dest_clean = destination.trim().strip_prefix(r"\\?\").unwrap_or(destination.trim());
+        let dest = PathBuf::from(dest_clean);
         let git = GitCli::new(cfg.git.binary_path);
         git.clone_repo(repo_url.trim(), &dest).map_err(err_str)?;
+        // Also fetch hidden `.progit/` vault ref if available (non-fatal).
+        let _ = git.fetch_vault_ref(&dest, "origin", progit_git::VAULT_GIT_REF);
         let canon = std::fs::canonicalize(&dest).map_err(err_str)?;
+        let canon_s = canon.to_string_lossy();
+        let clean_canon = canon_s.strip_prefix(r"\\?\").unwrap_or(canon_s.as_ref()).to_string();
         let st = git.inspect_repo(&canon).map_err(err_str)?;
         let default_name = canon.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "repo".into());
-        let rec = db.add_project(&NewProject {
-            name: name.filter(|s| !s.trim().is_empty()).unwrap_or(default_name),
-            local_path: canon.display().to_string(),
-            remote_url: st.primary_remote_url().map(str::to_string),
-            default_branch: st.branch,
-        }).map_err(err_str)?;
+        let final_name = name.filter(|s| !s.trim().is_empty()).unwrap_or(default_name);
+        let rec = if let Some(existing) = db.find_project(&final_name).map_err(err_str)? {
+            db.set_project_location_state(&existing.id, LocationState::Local, Some(&clean_canon)).map_err(err_str)?;
+            db.find_project(&existing.id).map_err(err_str)?.ok_or_else(|| "project vanished".to_string())?
+        } else {
+            db.add_project(&NewProject {
+                name: final_name,
+                local_path: clean_canon,
+                remote_url: st.primary_remote_url().map(str::to_string),
+                default_branch: st.branch,
+                ..NewProject::default()
+            }).map_err(err_str)?
+        };
         record_op(&db, Some(&rec.id), "git_clone", "success", &format!("Cloned & registered {}", rec.name));
         emit_op(&app, "clone", "done", &format!("Cloned {}", rec.name));
         Ok(rec)
@@ -941,6 +957,107 @@ async fn deletion_gate_check(path: String, mut passphrase: String) -> Result<Del
 }
 
 #[tauri::command]
+async fn workspace_key_generate() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        Ok(progit_security::generate_workspace_key()
+            .expose_secret()
+            .to_string())
+    })
+    .await
+    .map_err(err_str)?
+}
+
+#[tauri::command]
+async fn workspace_key_login(mut key: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let validated = progit_security::validate_workspace_key(&key).map_err(err_str)?;
+        key.zeroize();
+
+        let (paths, mut cfg, db) = open_ctx()?;
+        let gh = GhCli::new(cfg.github.gh_binary_path.clone());
+        let diag = gh.diagnostics(&cfg.github.host);
+        let login = diag
+            .profile
+            .map(|p| p.login)
+            .or_else(|| diag.accounts.first().cloned())
+            .ok_or_else(|| "GitHub CLI (gh) is not authenticated. Sign in first.".to_string())?;
+
+        let slug = format!("{login}/progit-workspace");
+        let url = format!("https://github.com/{slug}.git");
+        let git = GitCli::new(cfg.git.binary_path.clone());
+        let tmp_dir = std::env::temp_dir().join(format!("progit-ws-{}", uuid::Uuid::new_v4()));
+        let tmp_s = tmp_dir.to_string_lossy().into_owned();
+        let out = git
+            .run(&["clone", "--depth", "1", &url, &tmp_s])
+            .map_err(err_str)?;
+        if !out.success() {
+            let _ = std::fs::remove_dir_all(&tmp_dir);
+            return Err(format!("Could not fetch private repo '{slug}'. Run `pgh key sync` first."));
+        }
+        let snap_res = std::fs::read(tmp_dir.join("workspace.pgw")).map_err(err_str);
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+        let snap_bytes = snap_res?;
+
+        let plain = progit_security::decrypt_workspace_snapshot(&validated, &snap_bytes, &login)
+            .map_err(err_str)?;
+        let val: serde_json::Value = serde_json::from_slice(&plain).map_err(err_str)?;
+
+        if let Some(roots) = val["workspace_roots"].as_array() {
+            for r in roots {
+                if let Some(rs) = r.as_str() {
+                    let pb = PathBuf::from(rs);
+                    if !cfg.workspace.workspace_roots.iter().any(|x| x == &pb) {
+                        cfg.workspace.workspace_roots.push(pb);
+                    }
+                }
+            }
+            let _ = save_atomic(&paths.config_file, &cfg);
+        }
+
+        let mut count = 0usize;
+        if let Some(list) = val["projects"].as_array() {
+            for item in list {
+                let Some(name) = item["name"].as_str() else {
+                    continue;
+                };
+                let local_path = item["local_path"].as_str().unwrap_or_default().to_string();
+                let loc = if Path::new(&local_path).is_dir() {
+                    LocationState::Local
+                } else {
+                    LocationState::Cloud
+                };
+                let group = if item["project_group"].as_str() == Some("archived") {
+                    ProjectGroup::Archived
+                } else {
+                    ProjectGroup::Main
+                };
+                let (rec, _) = db
+                    .upsert_imported_project(&NewProject {
+                        name: name.to_string(),
+                        local_path,
+                        remote_url: item["remote_url"].as_str().map(str::to_string),
+                        default_branch: item["default_branch"].as_str().map(str::to_string),
+                        app_name: item["app_name"].as_str().map(str::to_string),
+                        description: item["description"].as_str().map(str::to_string),
+                        visibility: item["visibility"].as_str().map(str::to_string),
+                        project_group: group,
+                        location_state: loc,
+                    })
+                    .map_err(err_str)?;
+                if let Some(ts) = item["last_backup_at"].as_str() {
+                    let _ = db.record_project_backup(&rec.id, ts);
+                }
+                count += 1;
+            }
+        }
+        record_op(&db, None, "workspace_key_login", "success", &format!("Synced {count} projects from {slug}"));
+        Ok(format!("Synced {count} project(s) from private repo {slug}"))
+    })
+    .await
+    .map_err(err_str)?
+}
+
+#[tauri::command]
 async fn activity_list(limit: Option<usize>) -> Result<Vec<ActivityRecord>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let (_, _, db) = open_ctx()?;
@@ -998,6 +1115,8 @@ fn main() {
             backup_restore,
             storage_summary,
             deletion_gate_check,
+            workspace_key_generate,
+            workspace_key_login,
             activity_list,
         ])
         .run(tauri::generate_context!())

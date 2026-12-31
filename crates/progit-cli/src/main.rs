@@ -7,11 +7,13 @@
 
 mod cli;
 mod doctor;
+mod launcher;
 mod logging;
 mod projects;
 mod vault_cmds;
+mod workspace_key_cmds;
 
-use std::io::{self, Write};
+use std::io::{self, IsTerminal, Write};
 use std::process::ExitCode as ProcessExitCode;
 
 use anyhow::Result;
@@ -38,10 +40,14 @@ use progit_security::sha256_hex;
 use progit_storage::Database;
 
 use crate::cli::{
-    Cli, Commands, ConfigCommand, GitCommand, GithubCommand, IgnoredCommand, ProjectCommand,
-    SetupCommand, VaultCommand,
+    Cli, Commands, ConfigCommand, GitCommand, GithubCommand, IgnoredCommand, KeyCommand,
+    ProjectCommand, SetupCommand, VaultCommand, WorkspaceCommand,
 };
 use crate::doctor::{render_doctor_text, run_doctor};
+use crate::launcher::{
+    cmd_bring_local, cmd_import_registry, cmd_offload, cmd_workspace_add_root, cmd_workspace_scan,
+    run_interactive_launcher,
+};
 use crate::projects::{cmd_project_add, cmd_project_info, cmd_project_list, cmd_project_remove};
 use crate::vault_cmds::{
     cmd_backup, cmd_ignored_scan, cmd_restore, cmd_vault_init, cmd_vault_rotate_passphrase,
@@ -65,7 +71,7 @@ fn main() -> ProcessExitCode {
     logging::init_logging(cli.verbose, cli.quiet, &default_log_level);
 
     // Show a subtle one-line notice to stderr if a newer release is known (never on --json/--quiet/update).
-    if !cli.json && !cli.quiet && !matches!(cli.command, Commands::Update(_)) {
+    if !cli.json && !cli.quiet && !matches!(cli.command, Some(Commands::Update(_))) {
         maybe_print_update_notice(&paths);
     }
 
@@ -87,7 +93,17 @@ fn resolve_paths(cli: &Cli) -> Result<AppPaths> {
 }
 
 fn dispatch(cli: &Cli, paths: &AppPaths) -> Result<ExitCode> {
-    match &cli.command {
+    let Some(ref command) = cli.command else {
+        if io::stdin().is_terminal() && !cli.json {
+            return run_interactive_launcher(paths);
+        }
+        use clap::CommandFactory;
+        Cli::command().print_help()?;
+        println!();
+        return Ok(ExitCode::Success);
+    };
+
+    match command {
         Commands::Init(args) => cmd_init(paths, args.force, cli.json, cli.quiet),
         Commands::Doctor => cmd_doctor(paths, cli.json),
         Commands::Config { command } => match command {
@@ -148,6 +164,28 @@ fn dispatch(cli: &Cli, paths: &AppPaths) -> Result<ExitCode> {
         },
         Commands::Guide(args) => cmd_guide(&args.topic),
         Commands::Update(args) => cmd_update(paths, args.check, cli.json),
+        Commands::Launcher => run_interactive_launcher(paths),
+        Commands::Gui => cmd_gui(),
+        Commands::Workspace { command } => match command {
+            WorkspaceCommand::AddRoot(args) => cmd_workspace_add_root(paths, &args.path, cli.json),
+            WorkspaceCommand::Scan(args) => {
+                cmd_workspace_scan(paths, args.root.as_deref(), cli.json)
+            }
+        },
+        Commands::ImportRegistry(args) => {
+            cmd_import_registry(paths, &args.file, args.root.as_deref(), cli.json)
+        }
+        Commands::BringLocal(args) => {
+            cmd_bring_local(paths, &args.project, args.dest.as_deref(), cli.json)
+        }
+        Commands::Offload(args) => cmd_offload(paths, &args.project, args.yes, cli.json),
+        Commands::Key { command } => match command {
+            KeyCommand::Generate(args) => {
+                workspace_key_cmds::cmd_key_generate(paths, args.sync, cli.json)
+            }
+            KeyCommand::Sync => workspace_key_cmds::cmd_key_sync(paths, cli.json),
+            KeyCommand::Login => workspace_key_cmds::cmd_key_login(paths, cli.json),
+        },
     }
 }
 
@@ -166,6 +204,94 @@ fn maybe_print_update_notice(paths: &AppPaths) {
             );
         }
     }
+}
+
+fn cmd_gui() -> Result<ExitCode> {
+    let exe_name = if cfg!(windows) {
+        "progit-desktop.exe"
+    } else {
+        "progit-desktop"
+    };
+
+    let mut candidates: Vec<std::path::PathBuf> = Vec::new();
+    // 1. Same directory as current `pgh` executable.
+    if let Ok(cur) = std::env::current_exe() {
+        if let Some(dir) = cur.parent() {
+            candidates.push(dir.join(exe_name));
+        }
+    }
+    // 2. PATH lookup.
+    if let Some(found) = progit_core::platform::resolve_executable(exe_name) {
+        candidates.push(found);
+    }
+    // 3. Standard OS install locations.
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+            let p = std::path::PathBuf::from(local);
+            candidates.push(p.join("ProGit").join("progit-desktop.exe"));
+            candidates.push(p.join("Programs").join("ProGit").join("progit-desktop.exe"));
+        }
+        if let Some(pf) = std::env::var_os("ProgramFiles") {
+            candidates.push(
+                std::path::PathBuf::from(pf)
+                    .join("ProGit")
+                    .join("progit-desktop.exe"),
+            );
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        candidates.push(std::path::PathBuf::from(
+            "/Applications/ProGit.app/Contents/MacOS/progit-desktop",
+        ));
+    }
+    // 4. Local source-tree builds (release then debug).
+    if let Ok(cwd) = std::env::current_dir() {
+        candidates.push(
+            cwd.join("apps")
+                .join("desktop")
+                .join("src-tauri")
+                .join("target")
+                .join("release")
+                .join(exe_name),
+        );
+        candidates.push(
+            cwd.join("apps")
+                .join("desktop")
+                .join("src-tauri")
+                .join("target")
+                .join("debug")
+                .join(exe_name),
+        );
+    }
+
+    if let Some(app_bin) = candidates.into_iter().find(|p| p.is_file()) {
+        std::process::Command::new(&app_bin).spawn()?;
+        println!("Launched ProGit Desktop ({}).", app_bin.display());
+        return Ok(ExitCode::Success);
+    }
+
+    // Fallback when running from the source checkout without a prebuilt binary.
+    if std::path::Path::new("dev-preview.ps1").is_file() && cfg!(windows) {
+        println!("No prebuilt progit-desktop binary found yet — starting dev preview...");
+        std::process::Command::new("powershell")
+            .args([
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "dev-preview.ps1",
+                "-Mode",
+                "tauri",
+            ])
+            .spawn()?;
+        return Ok(ExitCode::Success);
+    }
+
+    anyhow::bail!(
+        "ProGit Desktop GUI binary ('{exe_name}') was not found. Install it from https://github.com/Tcode-Motion/progit/releases or run `.\\dev-preview.ps1 -Mode tauri` inside the repo."
+    );
 }
 
 fn cmd_update(paths: &AppPaths, check_only: bool, json: bool) -> Result<ExitCode> {

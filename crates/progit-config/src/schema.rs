@@ -123,6 +123,8 @@ impl Default for AppearanceConfig {
 pub struct WorkspaceConfig {
     /// Optional default directory for locating projects.
     pub default_project_dir: Option<PathBuf>,
+    /// Watched root folders scanned for unregistered projects in the launcher.
+    pub workspace_roots: Vec<PathBuf>,
     /// Optional default destination directory when cloning repos.
     pub default_clone_dir: Option<PathBuf>,
     /// Optional default directory for external backup/export references.
@@ -143,6 +145,7 @@ impl Default for WorkspaceConfig {
     fn default() -> Self {
         Self {
             default_project_dir: None,
+            workspace_roots: Vec::new(),
             default_clone_dir: None,
             default_backup_dir: None,
             confirm_destructive: true,
