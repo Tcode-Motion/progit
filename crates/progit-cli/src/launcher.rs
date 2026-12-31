@@ -1436,12 +1436,44 @@ fn run_backup_check_interactive(paths: &AppPaths, ordered: &[ProjectRecord]) {
             continue;
         }
 
+        let is_public = p
+            .visibility
+            .as_deref()
+            .is_some_and(|v| v.eq_ignore_ascii_case("public"));
+
+        // Safety: never auto-backup/push `.progit/` on PUBLIC repos without explicit full word `yes`.
+        if is_public {
+            print!(
+                "  {YELLOW}{BOLD}[PUBLIC]{RESET}   {:<22} Public repo! Type {BOLD}yes{RESET} (not y) to backup & push .progit/: ",
+                short_name(&p.name, 22)
+            );
+            let _ = io::stdout().flush();
+            let mut ans = String::new();
+            let _ = io::stdin().read_line(&mut ans);
+            if !ans.trim().eq_ignore_ascii_case("yes") {
+                println!(
+                    "    {DIM}Skipped public repo '{}' (private repos are backed up by default).{RESET}",
+                    p.name
+                );
+                continue;
+            }
+        }
+
         let vault = Vault::at_project(dir);
         let ignored = git.list_ignored_files(dir).unwrap_or_default();
         let important: Vec<String> = ignored
             .into_iter()
             .filter(|f| classify_ignored_path(f).class == IgnoredClass::Important)
             .collect();
+
+        if important.is_empty() && !vault.header_path().exists() {
+            println!(
+                "  {GREEN}[CLEAN]{RESET}    {:<22} {DIM}0 important ignored files found — no .progit/ needed{RESET}",
+                short_name(&p.name, 22)
+            );
+            ok_count += 1;
+            continue;
+        }
 
         if !vault.header_path().exists() {
             print!(
@@ -1460,14 +1492,27 @@ fn run_backup_check_interactive(paths: &AppPaths, ordered: &[ProjectRecord]) {
                 Some(ref s) => s.clone(),
                 None => match read_secret_prompt(
                     "PROGIT_VAULT_PASSPHRASE",
-                    &format!("New vault passphrase for '{}' (reused for batch)", p.name),
+                    &format!("New strong vault passphrase for '{}' (min 8 chars)", p.name),
                 ) {
                     Ok(s) => {
+                        use secrecy::ExposeSecret;
+                        if s.expose_secret().chars().count() < 8 {
+                            warn_count += 1;
+                            println!(
+                                "    {RED}Passphrase too short (min 8 chars). Skipping '{}'.{RESET}",
+                                p.name
+                            );
+                            continue;
+                        }
                         cached_pass = Some(s.clone());
                         s
                     }
                     Err(_) => {
                         warn_count += 1;
+                        println!(
+                            "    {YELLOW}Empty passphrase — skipped '{}'.{RESET}",
+                            p.name
+                        );
                         continue;
                     }
                 },
@@ -1547,9 +1592,24 @@ fn run_backup_check_interactive(paths: &AppPaths, ordered: &[ProjectRecord]) {
                     let vr = verify_backup(&vault, &vk, &b.backup_id);
                     if vr.ok {
                         let _ = db.record_project_backup(&p.id, &utc_now_rfc3339());
+                        // Stage, commit, and push ONLY `.progit/` (never force-push!).
+                        let dir_s = dir.to_string_lossy();
+                        let _ = git.run(&["-C", &dir_s, "add", ".progit"]);
+                        let commit_out = git.run(&[
+                            "-C",
+                            &dir_s,
+                            "commit",
+                            "-m",
+                            "chore(progit): update encrypted .progit/ backup",
+                        ]);
+                        let push_out = git.run(&["-C", &dir_s, "push"]);
+                        let push_note = match (&commit_out, &push_out) {
+                            (_, Ok(po)) if po.success() => "encrypted, verified & pushed",
+                            _ => "encrypted & verified (push pending/check remote)",
+                        };
                         ok_count += 1;
                         println!(
-                            "  {GREEN}{BOLD}[SYNCED]{RESET}   {:<22} {DIM}{} file(s) encrypted & verified{RESET}",
+                            "  {GREEN}{BOLD}[SYNCED]{RESET}   {:<22} {DIM}{} file(s) {push_note}{RESET}",
                             short_name(&p.name, 22),
                             b.file_count
                         );
