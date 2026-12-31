@@ -16,9 +16,11 @@ use progit_backup::{
     create_backup, evaluate_deletion_gate, verify_backup, DEFAULT_CHUNK_SIZE_BYTES,
 };
 use progit_config::{load_or_default, save_atomic, Config};
+use progit_core::platform::run_command;
 use progit_core::time::utc_now_rfc3339;
 use progit_core::{AppPaths, ExitCode};
 use progit_git::GitCli;
+use progit_github::{api::parse_github_repo_slug, GhCli, GhHealthState};
 use progit_restore::restore_backup;
 use progit_storage::{Database, LocationState, NewProject, ProjectGroup, ProjectRecord};
 use progit_vault::{classify_ignored_path, IgnoredClass, Vault};
@@ -693,7 +695,7 @@ pub fn run_interactive_launcher(paths: &AppPaths) -> Result<ExitCode> {
             "\n{CYAN}------------------------------------------------------------------------------------------{RESET}"
         );
         println!(
-            "  {GREEN}[#]{RESET} Bring Local   {YELLOW}[D]{RESET} Offload   {CYAN}[I]{RESET} Import JSON   {CYAN}[N]{RESET} Add Folder   {MAGENTA}[P]{RESET} Main/Archived   {DIM}[Q] Quit{RESET}"
+            "  {GREEN}[#]{RESET} Bring Local   {YELLOW}[D]{RESET} Offload   {CYAN}[E]{RESET} Edit   {MAGENTA}[G]{RESET} GitHub   {CYAN}[I]{RESET} Import   {CYAN}[N]{RESET} Add   {MAGENTA}[P]{RESET} Main/Arch   {GREEN}[H]{RESET} Help   {DIM}[Q] Quit{RESET}"
         );
         print!("\n{WHITE}{BOLD}Enter choice:{RESET} ");
         io::stdout().flush()?;
@@ -704,6 +706,36 @@ pub fn run_interactive_launcher(paths: &AppPaths) -> Result<ExitCode> {
 
         if c.eq_ignore_ascii_case("q") {
             break;
+        } else if c.eq_ignore_ascii_case("h") {
+            show_colorful_help();
+            pause_enter();
+        } else if c.eq_ignore_ascii_case("g") {
+            show_github_account_menu(paths);
+        } else if c.eq_ignore_ascii_case("e") {
+            print!("Enter project # or name to edit: ");
+            io::stdout().flush()?;
+            let mut target = String::new();
+            io::stdin().read_line(&mut target)?;
+            let t = target.trim();
+            let chosen = t
+                .parse::<usize>()
+                .ok()
+                .and_then(|n| visible.get(n.saturating_sub(1)))
+                .copied();
+            let found = match chosen {
+                Some(p) => Some(p.clone()),
+                None if !t.is_empty() => db.find_project(t)?,
+                None => None,
+            };
+            match found {
+                Some(proj) => {
+                    if let Err(e) = edit_project_interactive(paths, &proj) {
+                        eprintln!("{YELLOW}Edit failed:{RESET} {e}");
+                    }
+                }
+                None => println!("{YELLOW}Project not found.{RESET}"),
+            }
+            pause_enter();
         } else if c.eq_ignore_ascii_case("p") {
             active_group = if active_group == ProjectGroup::Main {
                 ProjectGroup::Archived
@@ -783,4 +815,348 @@ pub fn run_interactive_launcher(paths: &AppPaths) -> Result<ExitCode> {
     }
 
     Ok(ExitCode::Success)
+}
+
+fn pause_enter() {
+    print!("\n\x1b[90mPress Enter to continue...\x1b[0m");
+    let _ = io::stdout().flush();
+    let _ = io::stdin().read_line(&mut String::new());
+}
+
+fn prompt_with_default(label: &str, current: &str) -> Result<String> {
+    if current.is_empty() {
+        print!("  \x1b[97m{label}\x1b[0m: ");
+    } else {
+        print!("  \x1b[97m{label}\x1b[0m \x1b[90m[{current}]\x1b[0m: ");
+    }
+    io::stdout().flush()?;
+    let mut line = String::new();
+    io::stdin().read_line(&mut line)?;
+    let trimmed = line.trim();
+    if trimmed.is_empty() {
+        Ok(current.to_string())
+    } else {
+        Ok(trimmed.to_string())
+    }
+}
+
+fn edit_project_interactive(paths: &AppPaths, proj: &ProjectRecord) -> Result<()> {
+    const RESET: &str = "\x1b[0m";
+    const BOLD: &str = "\x1b[1m";
+    const CYAN: &str = "\x1b[96m";
+    const GREEN: &str = "\x1b[92m";
+    const YELLOW: &str = "\x1b[93m";
+    const DIM: &str = "\x1b[90m";
+
+    let (config, db) = open_cfg_and_db(paths)?;
+    println!("\n{CYAN}{BOLD}=== Edit Project: {} ==={RESET}", proj.name);
+    println!("{DIM}(Press Enter to keep the current value){RESET}\n");
+
+    let new_name = prompt_with_default("Project name", &proj.name)?;
+    let new_app = prompt_with_default("App display name", proj.app_name.as_deref().unwrap_or(""))?;
+    let new_desc = prompt_with_default("Description", proj.description.as_deref().unwrap_or(""))?;
+    let new_url_raw = prompt_with_default(
+        "GitHub remote URL",
+        proj.remote_url.as_deref().unwrap_or(""),
+    )?;
+
+    let mut verified_vis = proj
+        .visibility
+        .clone()
+        .unwrap_or_else(|| "private".to_string());
+    let mut verified_desc = new_desc.clone();
+
+    // Validate GitHub URL properly and optionally verify via `gh repo view`.
+    let final_url = if new_url_raw.is_empty() {
+        None
+    } else {
+        let parsed = parse_github_repo_slug(&new_url_raw);
+        match parsed {
+            Some((owner, repo)) => {
+                let slug = format!("{owner}/{repo}");
+                println!("  {GREEN}[OK]{RESET} Valid GitHub repo: {slug}");
+                let gh = GhCli::new(config.github.gh_binary_path.clone());
+                if let Some(gh_exe) = gh.discover() {
+                    let exe = gh_exe.to_string_lossy();
+                    if let Ok(out) = run_command(
+                        &exe,
+                        &["repo", "view", &slug, "--json", "visibility,description"],
+                    ) {
+                        if out.success() {
+                            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&out.stdout)
+                            {
+                                if let Some(v) = val["visibility"].as_str() {
+                                    verified_vis = v.to_ascii_lowercase();
+                                    println!("  {GREEN}[VERIFIED]{RESET} GitHub visibility: {v}");
+                                }
+                                if verified_desc.is_empty() {
+                                    if let Some(d) = val["description"].as_str() {
+                                        verified_desc = d.to_string();
+                                    }
+                                }
+                            }
+                        } else {
+                            print!(
+                                "  {YELLOW}[WARN]{RESET} Could not verify '{slug}' on GitHub (not found or no access). Save anyway? [y/N]: "
+                            );
+                            io::stdout().flush()?;
+                            let mut confirm = String::new();
+                            io::stdin().read_line(&mut confirm)?;
+                            if !matches!(confirm.trim().to_ascii_lowercase().as_str(), "y" | "yes")
+                            {
+                                println!("Cancelled - nothing saved.");
+                                return Ok(());
+                            }
+                        }
+                    }
+                }
+                Some(new_url_raw.clone())
+            }
+            None => {
+                println!(
+                    "  {YELLOW}[WARN]{RESET} URL does not look like a GitHub URL (expected https://github.com/owner/repo.git or git@github.com:owner/repo.git)."
+                );
+                print!("  Save anyway? [y/N]: ");
+                io::stdout().flush()?;
+                let mut confirm = String::new();
+                io::stdin().read_line(&mut confirm)?;
+                if !matches!(confirm.trim().to_ascii_lowercase().as_str(), "y" | "yes") {
+                    println!("Cancelled — nothing saved.");
+                    return Ok(());
+                }
+                Some(new_url_raw.clone())
+            }
+        }
+    };
+
+    let new_vis = prompt_with_default("Visibility (private/public/upstream)", &verified_vis)?;
+    let vis_opt = match new_vis.trim().to_ascii_lowercase().as_str() {
+        "public" => Some("public"),
+        "upstream" => Some("upstream"),
+        _ => Some("private"),
+    };
+
+    let cur_grp = proj.project_group.as_str();
+    let new_grp_raw = prompt_with_default("Group (main/archived)", cur_grp)?;
+    let new_grp = if new_grp_raw.eq_ignore_ascii_case("archived") {
+        ProjectGroup::Archived
+    } else {
+        ProjectGroup::Main
+    };
+
+    let app_opt = if new_app.is_empty() {
+        None
+    } else {
+        Some(new_app.as_str())
+    };
+    let desc_opt = if verified_desc.is_empty() {
+        None
+    } else {
+        Some(verified_desc.as_str())
+    };
+
+    db.update_project_details(
+        &proj.id,
+        &new_name,
+        app_opt,
+        desc_opt,
+        vis_opt,
+        final_url.as_deref(),
+        new_grp,
+    )?;
+
+    // If project is local and remote URL changed, update local git `origin` too.
+    let local_dir = Path::new(&proj.local_path);
+    if local_dir.join(".git").is_dir() && final_url != proj.remote_url {
+        if let Some(ref url) = final_url {
+            let git = GitCli::new(config.git.binary_path);
+            let dir_s = local_dir.to_string_lossy();
+            let has_origin = git
+                .run(&["-C", &dir_s, "remote", "get-url", "origin"])
+                .map(|o| o.success())
+                .unwrap_or(false);
+            let res = if has_origin {
+                git.run(&["-C", &dir_s, "remote", "set-url", "origin", url])
+            } else {
+                git.run(&["-C", &dir_s, "remote", "add", "origin", url])
+            };
+            match res {
+                Ok(o) if o.success() => {
+                    println!("  {GREEN}[OK]{RESET} Updated local git 'origin' remote.");
+                }
+                _ => {
+                    println!(
+                        "  {YELLOW}[WARN]{RESET} Saved in ProGit, but could not update local git 'origin'."
+                    );
+                }
+            }
+        }
+    }
+
+    println!("\n{GREEN}{BOLD}[SAVED]{RESET} Updated '{new_name}'.");
+    Ok(())
+}
+
+fn show_github_account_menu(paths: &AppPaths) {
+    const RESET: &str = "\x1b[0m";
+    const BOLD: &str = "\x1b[1m";
+    const CYAN: &str = "\x1b[96m";
+    const GREEN: &str = "\x1b[92m";
+    const YELLOW: &str = "\x1b[93m";
+    const MAGENTA: &str = "\x1b[95m";
+    const DIM: &str = "\x1b[90m";
+
+    loop {
+        let config = load_or_default(&paths.config_file).unwrap_or_else(|_| Config::default());
+        let gh = GhCli::new(config.github.gh_binary_path.clone());
+        let status = gh.diagnostics(&config.github.host);
+
+        print!("\x1b[2J\x1b[H");
+        println!(
+            "{MAGENTA}{BOLD}=========================================================================================={RESET}"
+        );
+        println!("  {BOLD}GITHUB ACCOUNT & TOOLS{RESET}");
+        println!(
+            "{MAGENTA}{BOLD}=========================================================================================={RESET}"
+        );
+        println!("  Host:    {CYAN}{}{RESET}", config.github.host);
+        println!(
+            "  gh CLI:  {}",
+            status
+                .version
+                .as_deref()
+                .map(|v| format!("{GREEN}{v}{RESET}"))
+                .unwrap_or_else(|| format!("{YELLOW}not found{RESET}"))
+        );
+        let auth_label = match status.health_state {
+            GhHealthState::InstalledWorking => {
+                format!("{GREEN}{BOLD}AUTHENTICATED (API OK){RESET}")
+            }
+            GhHealthState::AuthRequired => format!("{YELLOW}NOT LOGGED IN{RESET}"),
+            GhHealthState::NotInstalled => format!("{YELLOW}NOT INSTALLED{RESET}"),
+            GhHealthState::CannotExecute => format!("{YELLOW}CANNOT EXECUTE{RESET}"),
+            GhHealthState::CheckFailed => format!("{YELLOW}CHECK FAILED{RESET}"),
+        };
+        println!("  Status:  {auth_label}");
+        if !status.accounts.is_empty() {
+            println!("  Account: {GREEN}{}{RESET}", status.accounts.join(", "));
+        }
+        if let Some(ref proto) = status.protocol {
+            println!("  Proto:   {CYAN}{proto}{RESET}");
+        }
+        if let Some(ref detail) = status.detail {
+            println!("  {DIM}Detail:  {detail}{RESET}");
+        }
+
+        println!(
+            "\n{MAGENTA}------------------------------------------------------------------------------------------{RESET}"
+        );
+        println!(
+            "  {CYAN}[1]{RESET} Refresh Status   {GREEN}[2]{RESET} Login (`gh auth login`)   {YELLOW}[3]{RESET} Logout   {CYAN}[4]{RESET} Run Doctor   {DIM}[B] Back{RESET}"
+        );
+        print!("\nEnter choice: ");
+        let _ = io::stdout().flush();
+
+        let mut choice = String::new();
+        if io::stdin().read_line(&mut choice).is_err() {
+            break;
+        }
+        match choice.trim().to_ascii_lowercase().as_str() {
+            "b" | "q" => break,
+            "1" => {}
+            "2" => {
+                if let Some(gh_exe) = gh.discover() {
+                    let _ = std::process::Command::new(gh_exe)
+                        .args(["auth", "login", "--hostname", &config.github.host])
+                        .status();
+                } else {
+                    println!(
+                        "{YELLOW}GitHub CLI (gh) not found. Install from https://cli.github.com/{RESET}"
+                    );
+                }
+                pause_enter();
+            }
+            "3" => {
+                if let Some(gh_exe) = gh.discover() {
+                    let _ = std::process::Command::new(gh_exe)
+                        .args(["auth", "logout", "--hostname", &config.github.host])
+                        .status();
+                }
+                pause_enter();
+            }
+            "4" => {
+                let report = crate::doctor::run_doctor(paths);
+                print!("{}", crate::doctor::render_doctor_text(&report));
+                pause_enter();
+            }
+            _ => {}
+        }
+    }
+}
+
+fn show_colorful_help() {
+    const RESET: &str = "\x1b[0m";
+    const BOLD: &str = "\x1b[1m";
+    const CYAN: &str = "\x1b[96m";
+    const GREEN: &str = "\x1b[92m";
+    const YELLOW: &str = "\x1b[93m";
+    const MAGENTA: &str = "\x1b[95m";
+    const DIM: &str = "\x1b[90m";
+
+    print!("\x1b[2J\x1b[H");
+    println!(
+        "{CYAN}{BOLD}=========================================================================================={RESET}"
+    );
+    println!("  {BOLD}PROGIT (pgh) — COMPLETE QUICK HELP{RESET}");
+    println!(
+        "{CYAN}{BOLD}=========================================================================================={RESET}"
+    );
+
+    println!("\n{GREEN}{BOLD}LAUNCHER SHORTCUT KEYS{RESET}");
+    println!("  {GREEN}[#]{RESET}    Bring Local       Clone from GitHub + auto-restore encrypted .progit/ files");
+    println!("  {YELLOW}[D]{RESET}    Offload           Backup + verify + deletion gate + remove local copy");
+    println!("  {CYAN}[E]{RESET}    Edit Project      Edit name, app name, description, visibility & verified GitHub URL");
+    println!("  {MAGENTA}[G]{RESET}    GitHub Account    View `gh` status, login, logout & run `pgh doctor`");
+    println!("  {CYAN}[I]{RESET}    Import JSON       Import projects from projects_registry.json (read-only)");
+    println!("  {CYAN}[N]{RESET}    Add Folder        Register a new local Git folder");
+    println!("  {MAGENTA}[P]{RESET}    Main / Archived   Switch between Main and Archived/Upstream lists");
+    println!("  {GREEN}[H]{RESET}    Help              Show this colorful command guide");
+    println!("  {DIM}[Q]{RESET}    Quit              Exit launcher");
+
+    println!("\n{CYAN}{BOLD}WORKSPACE & PROJECTS{RESET}");
+    println!("  {CYAN}pgh{RESET}                            Open this interactive menu");
+    println!("  {CYAN}pgh import-registry <file>{RESET}     Import projects_registry.json (handles UTF-8 BOM)");
+    println!("  {CYAN}pgh workspace scan{RESET}             Detect new unregistered folders");
+    println!(
+        "  {CYAN}pgh bring-local <project>{RESET}      Clone + restore encrypted ignored files"
+    );
+    println!("  {CYAN}pgh offload <project>{RESET}          Verify & safely remove local copy");
+    println!("  {CYAN}pgh project add/list/info/remove{RESET}  Manage individual projects");
+
+    println!("\n{MAGENTA}{BOLD}GIT & GITHUB{RESET}");
+    println!("  {MAGENTA}pgh sync <project> --push{RESET}      Push safely (no force) & verify remote HEAD");
+    println!(
+        "  {MAGENTA}pgh github status/login/logout{RESET} Manage official `gh` CLI authentication"
+    );
+    println!("  {MAGENTA}pgh git version{RESET}                Inspect installed Git & Git LFS");
+
+    println!("\n{YELLOW}{BOLD}ENCRYPTED VAULT & BACKUP (.progit/){RESET}");
+    println!("  {YELLOW}pgh ignored scan <project>{RESET}     Preview Important vs Regenerable ignored files");
+    println!("  {YELLOW}pgh vault init <project>{RESET}       Create XChaCha20-Poly1305 vault + 24-word phrase");
+    println!("  {YELLOW}pgh backup <project>{RESET}           Encrypt important ignored files into .progit/");
+    println!("  {YELLOW}pgh vault verify <project>{RESET}     Verify AEAD tags & SHA-256 digests");
+    println!("  {YELLOW}pgh restore <project> --recovery{RESET} Restore using your 24-word BIP-39 phrase");
+    println!(
+        "  {YELLOW}pgh vault rotate-passphrase{RESET}    Change passphrase without losing recovery"
+    );
+
+    println!("\n{GREEN}{BOLD}SETUP & MAINTENANCE{RESET}");
+    println!(
+        "  {GREEN}pgh init{RESET}                       Create config.toml & SQLite DB (schema v4)"
+    );
+    println!(
+        "  {GREEN}pgh doctor{RESET}                     Check Git, gh, config, DB & permissions"
+    );
+    println!("  {GREEN}pgh update{RESET}                     Check, verify SHA-256 & update pgh");
+    println!("  {GREEN}pgh guide [topic]{RESET}              Full terminal handbook");
 }

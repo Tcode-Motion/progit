@@ -423,6 +423,54 @@ impl Database {
         Ok(())
     }
 
+    /// Update editable metadata fields for a registered project.
+    #[allow(clippy::too_many_arguments)]
+    pub fn update_project_details(
+        &self,
+        id: &str,
+        name: &str,
+        app_name: Option<&str>,
+        description: Option<&str>,
+        visibility: Option<&str>,
+        remote_url: Option<&str>,
+        group: ProjectGroup,
+    ) -> Result<()> {
+        let trimmed_name = name.trim();
+        if trimmed_name.is_empty() {
+            return Err(ProGitError::Validation(
+                "project name must not be empty".to_string(),
+            ));
+        }
+        let norm_vis = visibility.map(|v| v.to_ascii_lowercase());
+        let now = utc_now_rfc3339();
+        self.connection()
+            .execute(
+                "UPDATE projects
+                 SET name = ?1,
+                     app_name = ?2,
+                     description = ?3,
+                     visibility = ?4,
+                     remote_url = ?5,
+                     project_group = ?6,
+                     updated_at = ?7
+                 WHERE id = ?8",
+                params![
+                    trimmed_name,
+                    app_name,
+                    description,
+                    norm_vis,
+                    remote_url,
+                    group.as_str(),
+                    now,
+                    id
+                ],
+            )
+            .map_err(|err| {
+                ProGitError::Storage(format!("failed updating project details: {err}"))
+            })?;
+        Ok(())
+    }
+
     /// Scan `root` for immediate subdirectories not yet registered in ProGit.
     pub fn scan_unregistered_folders(&self, root: &Path) -> Result<Vec<String>> {
         if !root.is_dir() {
