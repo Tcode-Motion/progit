@@ -90,14 +90,25 @@ Simply running `git push` and deleting the local folder loses **Git-ignored file
 
 ## Install
 
-### Direct Downloads (`v0.1.0` — CLI Only)
+### Direct Downloads (`v0.1.1` — CLI + Desktop GUI Installers)
+
+#### Desktop GUI (`ProGit` — Tauri 2 + React 19)
+
+| OS / Arch | Installer | Size | SHA-256 | Verify |
+|---|---|---|---|---|
+| **Windows `x64` (Setup)** | [`ProGit_0.1.1_x64-setup.exe`](https://github.com/Tcode-Motion/progit/releases/download/v0.1.1/ProGit_0.1.1_x64-setup.exe) | 4.39 MB | `b1a63c9ddb30ffb7dfcfec192ad7502a02d8cc9134b85a5bfd7a9a577142cee2` | [`.sha256`](https://github.com/Tcode-Motion/progit/releases/download/v0.1.1/ProGit_0.1.1_x64-setup.exe.sha256) |
+| **Windows `x64` (MSI)** | [`ProGit_0.1.1_x64_en-US.msi`](https://github.com/Tcode-Motion/progit/releases/download/v0.1.1/ProGit_0.1.1_x64_en-US.msi) | 6.20 MB | `dc51a3a7765f6306fe41a6c0236bb90e551421509a7908946f433b1cf8282ace` | [`.sha256`](https://github.com/Tcode-Motion/progit/releases/download/v0.1.1/ProGit_0.1.1_x64_en-US.msi.sha256) |
+| **macOS ARM64** | [`ProGit_0.1.1_aarch64.dmg`](https://github.com/Tcode-Motion/progit/releases/download/v0.1.1/ProGit_0.1.1_aarch64.dmg) | 6.27 MB | `2b9396165b002ea1ca43b4ca50f5480cdf0aff2dac000832bc3570b11ca3f58b` | [`.sha256`](https://github.com/Tcode-Motion/progit/releases/download/v0.1.1/ProGit_0.1.1_aarch64.dmg.sha256) |
+| **Linux `amd64` (DEB)** | [`ProGit_0.1.1_amd64.deb`](https://github.com/Tcode-Motion/progit/releases/download/v0.1.1/ProGit_0.1.1_amd64.deb) | 6.95 MB | `0a9bf3d9b9d553cd30917a04d00923fbf7e03cece67bd59b647f2574fab138b6` | [`.sha256`](https://github.com/Tcode-Motion/progit/releases/download/v0.1.1/ProGit_0.1.1_amd64.deb.sha256) |
+| **Linux `amd64` (AppImage)** | [`ProGit_0.1.1_amd64.AppImage`](https://github.com/Tcode-Motion/progit/releases/download/v0.1.1/ProGit_0.1.1_amd64.AppImage) | 89.93 MB | `e6a090b9b64f8090fcf9db19f2578224ba13ddc50cca93a7e29aa18190acb41f` | [`.sha256`](https://github.com/Tcode-Motion/progit/releases/download/v0.1.1/ProGit_0.1.1_amd64.AppImage.sha256) |
+
+#### CLI (`pgh`)
 
 | OS / Arch | Filename | Size | SHA-256 | Verify |
 |---|---|---|---|---|
-| **Windows `x86_64`** | [`pgh-x86_64-pc-windows-msvc.exe`](https://github.com/Tcode-Motion/progit/releases/download/v0.1.0/pgh-x86_64-pc-windows-msvc.exe) | 5.14 MB (`5,143,552` B) | `c432ac9424ba7ee00e429a94c6724e78e8316c0abb113415a0279e06b9ceb254` | [`.sha256`](https://github.com/Tcode-Motion/progit/releases/download/v0.1.0/pgh-x86_64-pc-windows-msvc.exe.sha256) |
-| **macOS ARM64** | [`pgh-aarch64-apple-darwin`](https://github.com/Tcode-Motion/progit/releases/download/v0.1.0/pgh-aarch64-apple-darwin) | 5.34 MB (`5,339,888` B) | `b91f6ae0e12563d028be7fc4648c3c4f4608853471f61e6740f1bc592a9b1cd0` | [`.sha256`](https://github.com/Tcode-Motion/progit/releases/download/v0.1.0/pgh-aarch64-apple-darwin.sha256) |
-| **Linux `x86_64`** | [`pgh-x86_64-unknown-linux-gnu`](https://github.com/Tcode-Motion/progit/releases/download/v0.1.0/pgh-x86_64-unknown-linux-gnu) | 6.61 MB (`6,612,184` B) | `d96fb07be8b4b20fe27d7965d89c935789b312d223f147338b1e8a647269b7ce` | [`.sha256`](https://github.com/Tcode-Motion/progit/releases/download/v0.1.0/pgh-x86_64-unknown-linux-gnu.sha256) |
-| **Desktop GUI** | *Not included in `v0.1.0`* | — | — | [Run locally via `dev-preview.ps1`](docs/GUI_PREVIEW.md) |
+| **Windows `x86_64`** | [`pgh-x86_64-pc-windows-msvc.exe`](https://github.com/Tcode-Motion/progit/releases/download/v0.1.1/pgh-x86_64-pc-windows-msvc.exe) | 8.87 MB | `4e4863e52dbd87cce454e1ea78ea26862401e4423dea083c0918f336c64ec3b5` | [`.sha256`](https://github.com/Tcode-Motion/progit/releases/download/v0.1.1/pgh-x86_64-pc-windows-msvc.exe.sha256) |
+| **macOS ARM64** | [`pgh-aarch64-apple-darwin`](https://github.com/Tcode-Motion/progit/releases/download/v0.1.1/pgh-aarch64-apple-darwin) | 9.60 MB | `fe93faac7fba7900e4b1945c0d2f2458d72c07923658bce1ad620dcd4312bd53` | [`.sha256`](https://github.com/Tcode-Motion/progit/releases/download/v0.1.1/pgh-aarch64-apple-darwin.sha256) |
+| **Linux `x86_64`** | [`pgh-x86_64-unknown-linux-gnu`](https://github.com/Tcode-Motion/progit/releases/download/v0.1.1/pgh-x86_64-unknown-linux-gnu) | 11.48 MB | `dd178de5c4f07d7e3b0ba52b6f8d7965d1fdcc03d8dc9683528a3ec79d64a2b1cb` | [`.sha256`](https://github.com/Tcode-Motion/progit/releases/download/v0.1.1/pgh-x86_64-unknown-linux-gnu.sha256) |
 
 **Verify & Run After Downloading:**
 ```sh
