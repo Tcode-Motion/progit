@@ -80,7 +80,7 @@ export function LaunchpadView({
         <input
           type="password"
           style={{ flex: 1, minWidth: 240 }}
-          placeholder="Paste 64-character Workspace Key to sync from private GitHub repo…"
+          placeholder="Optional (new PC only): paste 64-char key — CLI & GUI already auto-sync on this PC"
           value={wsKey}
           onChange={(e) => setWsKey(e.target.value)}
         />
@@ -195,7 +195,7 @@ export function LaunchpadView({
                             }
                           }}
                         >
-                          {busyId === p.id ? "Cloning..." : "Clone & Register"}
+                          {busyId === p.id ? "Cloning..." : "Clone"}
                         </button>
                       ) : (
                         <>

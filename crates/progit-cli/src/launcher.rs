@@ -350,7 +350,11 @@ pub fn cmd_bring_local(
         if let Some(parent) = target.parent().filter(|p| !p.as_os_str().is_empty()) {
             std::fs::create_dir_all(parent)?;
         }
-        let target_str = target.to_string_lossy().into_owned();
+        let target_str = target
+            .to_string_lossy()
+            .strip_prefix(r"\\?\")
+            .unwrap_or(&target.to_string_lossy())
+            .to_string();
         if !json {
             println!("Cloning '{}' from {} ...", project.name, remote);
         }

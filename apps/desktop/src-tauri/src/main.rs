@@ -730,19 +730,30 @@ async fn git_clone_and_register(app: AppHandle, repo_url: String, destination: S
     tauri::async_runtime::spawn_blocking(move || {
         emit_op(&app, "clone", "running", "Cloning repository...");
         let (_, cfg, db) = open_ctx()?;
-        let dest = PathBuf::from(destination.trim());
+        let dest_clean = destination.trim().strip_prefix(r"\\?\").unwrap_or(destination.trim());
+        let dest = PathBuf::from(dest_clean);
         let git = GitCli::new(cfg.git.binary_path);
         git.clone_repo(repo_url.trim(), &dest).map_err(err_str)?;
+        // Also fetch hidden `.progit/` vault ref if available (non-fatal).
+        let _ = git.fetch_vault_ref(&dest, "origin", progit_git::VAULT_GIT_REF);
         let canon = std::fs::canonicalize(&dest).map_err(err_str)?;
+        let canon_s = canon.to_string_lossy();
+        let clean_canon = canon_s.strip_prefix(r"\\?\").unwrap_or(canon_s.as_ref()).to_string();
         let st = git.inspect_repo(&canon).map_err(err_str)?;
         let default_name = canon.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "repo".into());
-        let rec = db.add_project(&NewProject {
-            name: name.filter(|s| !s.trim().is_empty()).unwrap_or(default_name),
-            local_path: canon.display().to_string(),
-            remote_url: st.primary_remote_url().map(str::to_string),
-            default_branch: st.branch,
-            ..NewProject::default()
-        }).map_err(err_str)?;
+        let final_name = name.filter(|s| !s.trim().is_empty()).unwrap_or(default_name);
+        let rec = if let Some(existing) = db.find_project(&final_name).map_err(err_str)? {
+            db.set_project_location_state(&existing.id, LocationState::Local, Some(&clean_canon)).map_err(err_str)?;
+            db.find_project(&existing.id).map_err(err_str)?.ok_or_else(|| "project vanished".to_string())?
+        } else {
+            db.add_project(&NewProject {
+                name: final_name,
+                local_path: clean_canon,
+                remote_url: st.primary_remote_url().map(str::to_string),
+                default_branch: st.branch,
+                ..NewProject::default()
+            }).map_err(err_str)?
+        };
         record_op(&db, Some(&rec.id), "git_clone", "success", &format!("Cloned & registered {}", rec.name));
         emit_op(&app, "clone", "done", &format!("Cloned {}", rec.name));
         Ok(rec)
