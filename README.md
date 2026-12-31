@@ -143,19 +143,36 @@ pgh update --check    # Read-only update check (--json supported)
 
 ## Quick Start
 
+### Simple Interactive Mode (Recommended)
 ```sh
-pgh init                          # Create OS config.toml & SQLite DB (schema v3)
-pgh doctor                        # Check OS, Git, Git LFS, gh auth, config & DB integrity
-pgh guide                         # Built-in concise terminal handbook
-
-pgh project add . --name my-app   # Register a local Git repo
-pgh ignored scan my-app           # Preview Important vs Regenerable ignored files
-pgh vault init my-app             # Initialize .progit/ + 24-word BIP-39 recovery phrase
-pgh backup my-app                 # Encrypt important ignored files (16 MiB chunks)
-pgh vault verify my-app           # Verify AEAD tags & SHA-256 hashes
-pgh sync my-app --push            # Push (no force) & verify remote HEAD matches local
-pgh restore my-app --recovery     # Recover byte-identical files using your 24-word phrase
+pgh init     # Create OS config.toml & SQLite DB (schema v4)
+pgh          # Open the colorful workspace menu grouped by folder
+pgh gui      # Launch the native ProGit Desktop GUI window
 ```
+
+Inside `pgh`, press **`B`** → **`0`** to automatically initialize, encrypt, verify, and push hidden **`refs/progit/vault`** backups across all **`PRIVATE`** repos (public repos require typing full **`yes`**). Press **`K`** for Security & Keys, **`W`** for your 64-char Workspace Key, **`E`** to edit/verify repos, and **`H`** for colorful help.
+
+### Zero-Account Cross-Device Sync (64-Char Workspace Key)
+```sh
+pgh key generate --sync   # Generate 64-char CSPRNG key & push encrypted workspace.pgw to private repo
+pgh key login             # Paste that key on any new PC (same `gh` account) to restore all projects
+```
+> On the **same PC**, `pgh` CLI and `pgh gui` already share the same local SQLite database — **no key needed**.
+
+### Scriptable CLI Workflow
+```sh
+pgh doctor                                   # Check OS, Git, LFS, gh auth, config & DB integrity
+pgh project add . --name my-app              # Register a local Git repo
+pgh import-registry projects_registry.json   # Read-only import from existing JSON registries
+pgh ignored scan my-app                      # Preview Important vs Regenerable ignored files
+pgh vault init my-app                        # Initialize .progit/ + 24-word BIP-39 recovery phrase
+pgh backup my-app                            # Encrypt important ignored files (16 MiB chunks)
+pgh vault verify my-app                      # Verify AEAD tags & SHA-256 hashes
+pgh sync my-app --push                       # Push (no force) & verify remote HEAD matches local
+pgh restore my-app --recovery                # Recover byte-identical files using 24-word phrase
+```
+
+See the complete guide: **[docs/COMMANDS_REFERENCE.md](docs/COMMANDS_REFERENCE.md)**.
 
 ---
 
@@ -171,6 +188,7 @@ cd progit
 
 | Section | What You Can Do |
 |---|---|
+| **Launchpad** | Grouped by folder (`LOCAL`/`CLOUD`, `BK:OK`/`NO BK`), one-click **Clone**, **Open**, **Sync**, **Backup/Offload**, & optional 64-char Workspace Key sync |
 | **Overview** | Live project count, health checks, GitHub auth state, one-click update popup |
 | **Projects** | Native OS folder picker, non-destructive inspection, Git init wizard, register/unregister |
 | **Repositories** | Changes list, unified diff viewer, stage/unstage/discard, commit, history, branches, remotes, ignored scan |
@@ -216,6 +234,7 @@ flowchart TD
 
 | Guide | Link |
 |---|---|
+| Complete Commands Reference | [docs/COMMANDS_REFERENCE.md](docs/COMMANDS_REFERENCE.md) |
 | Complete User Guide & Examples | [docs/COMPLETE_USER_GUIDE.md](docs/COMPLETE_USER_GUIDE.md) |
 | Desktop GUI User Guide | [docs/GUI_USER_GUIDE.md](docs/GUI_USER_GUIDE.md) |
 | Desktop GUI Preview (No Install) | [docs/GUI_PREVIEW.md](docs/GUI_PREVIEW.md) |

@@ -5,18 +5,26 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
-## [0.1.1] — 2026-12-30
+## [0.1.1] — 2026-12-31
 #### Added
-- **Cross-platform Desktop GUI installers in `.github/workflows/release.yml`:** Windows `x86_64` (`.msi` / NSIS `.exe`), macOS ARM64 (`.dmg`), and Linux `x86_64` (`.AppImage` / `.deb`) with `.sha256` checksums for every asset, alongside all 3 `pgh` CLI binaries.
-- Complete Tauri 2 native icon set generated via `tauri icon` (`icon.icns`, `icon.ico`, `32x32.png`, `64x64.png`, `128x128.png`, `128x128@2x.png`, `icon.png`, Windows Store logos) and `bundle` config in `apps/desktop/src-tauri/tauri.conf.json`.
-- `docs/CODE_SIGNING.md` documenting honest unsigned-build warnings (SmartScreen / Gatekeeper / SHA-256 verification) and the post-`v0.1.1` signing & notarization roadmap.
-- `scripts/test-restore-proof.ps1` and `docs/RESTORE_PROOF.md`: reproducible `.env` + `signing.key` backup, zero-plaintext-leak check, wrong recovery-phrase rejection, and byte-identical SHA-256 recovery proof.
-- `docs/images/progit-demo.gif`: real-screenshot animated demo embedded in `README.md`.
+- **Interactive `pgh` Launcher Mode (`pgh` / `pgh launcher` / `scripts/ProGit-Launcher.bat`):** colorful single-screen menu automatically grouped by parent folder, green/yellow/red `.progit/` backup badges (`[BK:OK]`, `[BK:EMPT]`, `[NO BK]`), live `LOCAL`/`CLOUD` counts, and real repo numbers.
+- **Hidden Git Ref Vault Storage (`refs/progit/vault`):** `progit-git` commits `.progit/` using an isolated temporary `GIT_INDEX_FILE` and `-c core.autocrlf=false` (binary-safe on Windows/macOS/Linux), keeping `main`'s file tree, commit log, and GitHub Branches tab completely clean.
+- **Automated Sequential Backup/Push (`[B]` → `0`):** fast metadata-only shallow clones (`--no-checkout --filter=blob:none`), live visual progress bar, private-only default, explicit `yes` confirmation for public repos, and Enter-to-auto-generate strong 24-word batch passphrase.
+- **Zero-Account 64-Character Workspace Key:** `pgh key generate --sync`, `pgh key sync`, `pgh key login`, launcher **`[W]`** menu, and Desktop Launchpad **Connect & Sync** bar (384-bit `OsRng`, `XChaCha20-Poly1305` + `Argon2id` + GitHub-login AAD binding inside private `<you>/progit-workspace`).
+- **One-Command Desktop Launch (`pgh gui`):** auto-discovers installed `progit-desktop` or starts `dev-preview.ps1 -Mode tauri`.
+- **Launcher Menus:** `[E]` Edit Project (with GitHub URL validation, `gh repo view` verification, local `origin` update & duplicate detection), `[K]` Security & Keys, `[S]` Git Sync Check, `[G]` GitHub Account, `[H]` colorful Help.
+- **Cross-Platform Desktop GUI Installers in CI:** `.github/workflows/release.yml` builds Windows `x86_64` (`.msi` / NSIS `.exe`), macOS ARM64 (`.dmg`), and Linux `x86_64` (`.AppImage` / `.deb`) + `.sha256` checksums alongside all 3 `pgh` CLI binaries.
+- `docs/COMMANDS_REFERENCE.md`, `docs/CODE_SIGNING.md`, `docs/RESTORE_PROOF.md`, `scripts/test-restore-proof.ps1`, and `docs/images/progit-demo.gif`.
+
+#### Fixed
+- Root-fixed Windows `os error 267` (`The directory name is invalid`) and `\\?\` verbatim path handling in `progit-core` (`clean_verbatim_path` + `is_dir()` check in `run_command_impl`), `progit-storage`, `progit-git`, `progit-cli`, and Tauri Desktop (`open_in_explorer`, `git_clone_and_register`).
+- Fixed UTF-8 BOM parsing in `pgh import-registry` for PowerShell 5.1-generated `projects_registry.json`.
+- Fixed Desktop GUI defaulting to a `CLOUD` project, redundant `refreshAll` loop, and missing dismiss button on error banner.
+- Fixed `clippy::useless_borrows_in_formatting` in `apps/desktop/src-tauri/src/main.rs`.
 
 #### Security
-- `progit-security`: enforced safe Argon2id parameter bounds (`memory_kib` 8 MiB–1 GiB, `iterations` 1–20, `parallelism` 1–16) to prevent header-driven OOM/CPU DoS; added unit test `argon2id_rejects_out_of_bounds_params`.
-- `progit-restore`: added pre-write symlink-component escape rejection (`reject_symlink_components`) and wrapped reconstructed plaintext buffers in `Zeroizing<Vec<u8>>`.
-- Aligned `.github/workflows/ci.yml` and `.github/workflows/release.yml` Rust toolchain to `1.97.1` (matching `rust-toolchain.toml`).
+- `progit-security`: enforced safe Argon2id parameter bounds (`memory_kib` 8 MiB–1 GiB, `iterations` 1–20, `parallelism` 1–16) to prevent header-driven OOM/CPU DoS.
+- `progit-restore`: added pre-write symlink-component escape rejection and `Zeroizing<Vec<u8>>` plaintext buffers.
 
 ## [0.1.0] — 2026-12-30
 - Initial public GPL-3.0 release (CLI binaries for Windows `x86_64`, macOS ARM64, and Linux `x86_64`).
