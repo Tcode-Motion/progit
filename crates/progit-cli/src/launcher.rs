@@ -1359,7 +1359,8 @@ fn run_backup_check_interactive(paths: &AppPaths, ordered: &[ProjectRecord]) {
     };
 
     print!(
-        "\n{CYAN}{BOLD}Backup Check / Sync (.progit/){RESET}\nEnter project # for one, or {GREEN}{BOLD}0{RESET} to check ALL projects (init/backup local + check GitHub for cloud): "
+        "\n{CYAN}{BOLD}Backup & Push (.progit/ -> hidden {VAULT_GIT_REF}){RESET}\nEnter a repo number (1..{}) for one, or {GREEN}{BOLD}0{RESET} to AUTOMATICALLY init, encrypt & push ALL PRIVATE repos: ",
+        ordered.len()
     );
     let _ = io::stdout().flush();
     let mut input = String::new();
@@ -1402,11 +1403,6 @@ fn run_backup_check_interactive(paths: &AppPaths, ordered: &[ProjectRecord]) {
     let total_targets = targets.len();
     println!("\n{CYAN}{BOLD}=== Checking {total_targets} project(s) (hidden ref: {VAULT_GIT_REF}) ==={RESET}");
     for (step, p) in targets.iter().enumerate() {
-        let proj_num = ordered
-            .iter()
-            .position(|x| x.id == p.id)
-            .map(|i| i + 1)
-            .unwrap_or(step + 1);
         let dir = Path::new(&p.local_path);
         if !dir.is_dir() {
             // Cloud-only repo: check hidden `refs/progit/vault` first, then legacy `.progit/` on default branch.
@@ -1434,8 +1430,8 @@ fn run_backup_check_interactive(paths: &AppPaths, ordered: &[ProjectRecord]) {
                 (Some(gh_exe), Some(slug)) => {
                     let api_path = format!("repos/{slug}/contents/.progit");
                     let exe = gh_exe.to_string_lossy();
-                    match run_command(&exe, &["api", &api_path, "--silent"]) {
-                        Ok(out) if out.success() => {
+                    if let Ok(out) = run_command(&exe, &["api", &api_path, "--silent"]) {
+                        if out.success() {
                             let _ = db.record_project_backup(&p.id, &utc_now_rfc3339());
                             ok_count += 1;
                             println!(
@@ -1443,16 +1439,124 @@ fn run_backup_check_interactive(paths: &AppPaths, ordered: &[ProjectRecord]) {
                                 step + 1,
                                 short_name(&p.name, 22)
                             );
+                            continue;
                         }
-                        _ => {
-                            missing_vault += 1;
+                    }
+
+                    // Safety: skip PUBLIC repos unless user types exact full word `yes`.
+                    let is_public = p
+                        .visibility
+                        .as_deref()
+                        .is_some_and(|v| v.eq_ignore_ascii_case("public"));
+                    if is_public {
+                        print!(
+                            "  {DIM}[{:>2}/{total_targets}]{RESET} {YELLOW}{BOLD}[PUBLIC]{RESET}   {:<22} Type {BOLD}yes{RESET} (not y) to auto-init & push hidden {VAULT_GIT_REF}: ",
+                            step + 1,
+                            short_name(&p.name, 22)
+                        );
+                        let _ = io::stdout().flush();
+                        let mut ans = String::new();
+                        let _ = io::stdin().read_line(&mut ans);
+                        if !ans.trim().eq_ignore_ascii_case("yes") {
+                            println!("    {DIM}Skipped public repo '{}'.{RESET}", p.name);
+                            continue;
+                        }
+                    }
+
+                    let Some(remote_url) = p.remote_url.as_deref() else {
+                        warn_count += 1;
+                        println!(
+                            "  {DIM}[{:>2}/{total_targets}]{RESET} {YELLOW}[SKIP]{RESET}     {:<22} {DIM}no remote URL configured{RESET}",
+                            step + 1,
+                            short_name(&p.name, 22)
+                        );
+                        continue;
+                    };
+
+                    // Ensure we have a valid passphrase (asked ONCE for the whole batch).
+                    let pass = match cached_pass {
+                        Some(ref s) => s.clone(),
+                        None => match read_secret_prompt(
+                            "PROGIT_VAULT_PASSPHRASE",
+                            "Vault passphrase for batch auto-backup (min 8 chars, reused for all)",
+                        ) {
+                            Ok(s) => {
+                                use secrecy::ExposeSecret;
+                                if s.expose_secret().chars().count() < 8 {
+                                    println!("{RED}Passphrase must be at least 8 characters. Stopping batch.{RESET}");
+                                    return;
+                                }
+                                cached_pass = Some(s.clone());
+                                s
+                            }
+                            Err(_) => {
+                                println!("{YELLOW}Cancelled — no passphrase provided.{RESET}");
+                                return;
+                            }
+                        },
+                    };
+
+                    // Shallow-clone to a temp directory, init `.progit/`, push ONLY hidden ref, and clean up temp dir!
+                    let Ok(tmp) = tempfile::tempdir() else {
+                        warn_count += 1;
+                        continue;
+                    };
+                    let tmp_repo = tmp.path().join("repo");
+                    let tmp_repo_s = tmp_repo.to_string_lossy().into_owned();
+                    let clone_out = git.run(&["clone", "--depth", "1", remote_url, &tmp_repo_s]);
+                    if !clone_out.map(|o| o.success()).unwrap_or(false) {
+                        warn_count += 1;
+                        println!(
+                            "  {DIM}[{:>2}/{total_targets}]{RESET} {RED}[CLONE ERR]{RESET} {:<22} {DIM}could not shallow-clone {slug}{RESET}",
+                            step + 1,
+                            short_name(&p.name, 22)
+                        );
+                        continue;
+                    }
+
+                    let cloud_vault = Vault::at_project(&tmp_repo);
+                    match cloud_vault.init(&pass, None) {
+                        Ok((_, rec)) => {
+                            use secrecy::ExposeSecret;
+                            match git.push_vault_ref(
+                                &tmp_repo,
+                                "origin",
+                                VAULT_GIT_REF,
+                                "chore(progit): initialize hidden encrypted vault",
+                            ) {
+                                Ok(_) => {
+                                    let _ = db.record_project_backup(&p.id, &utc_now_rfc3339());
+                                    ok_count += 1;
+                                    println!(
+                                        "  {DIM}[{:>2}/{total_targets}]{RESET} {GREEN}{BOLD}[PUSHED]{RESET}   {:<22} {DIM}hidden {VAULT_GIT_REF} pushed (temp clone cleaned){RESET}",
+                                        step + 1,
+                                        short_name(&p.name, 22)
+                                    );
+                                    println!(
+                                        "    {YELLOW}Recovery phrase (save offline):{RESET} {CYAN}{}{RESET}",
+                                        rec.expose_secret()
+                                    );
+                                }
+                                Err(e) => {
+                                    warn_count += 1;
+                                    println!(
+                                        "  {DIM}[{:>2}/{total_targets}]{RESET} {RED}[PUSH ERR]{RESET} {:<22} {DIM}{e}{RESET}",
+                                        step + 1,
+                                        short_name(&p.name, 22)
+                                    );
+                                }
+                            }
+                        }
+                        Err(e) => {
+                            warn_count += 1;
                             println!(
-                                "  {DIM}[{:>2}/{total_targets}]{RESET} {RED}[NO BK]{RESET}    {:<22} {DIM}not backed up - press [{proj_num}] to clone & init{RESET}",
+                                "  {DIM}[{:>2}/{total_targets}]{RESET} {RED}[INIT ERR]{RESET} {:<22} {DIM}{e}{RESET}",
                                 step + 1,
                                 short_name(&p.name, 22)
                             );
                         }
                     }
+                    // `tmp` drops here and removes the temporary clone automatically!
                 }
                 _ => {
                     warn_count += 1;
