@@ -561,11 +561,38 @@ pub fn cmd_offload(
     Ok(ExitCode::Success)
 }
 
+fn display_path(path: &Path) -> String {
+    let s = path.display().to_string();
+    s.strip_prefix(r"\\?\").unwrap_or(&s).to_string()
+}
+
+fn sanitize_ascii_desc(raw: &str, max_len: usize) -> String {
+    let normalized = raw
+        .replace(['\u{2014}', '\u{2013}'], "-")
+        .replace('\u{2026}', "...");
+    let trimmed = normalized.trim();
+    if trimmed.chars().count() <= max_len {
+        return trimmed.to_string();
+    }
+    let mut out: String = trimmed.chars().take(max_len.saturating_sub(3)).collect();
+    out.push_str("...");
+    out
+}
+
 /// Interactive single-screen launcher modeled after `Documents_Project_Cloner.bat`.
 pub fn run_interactive_launcher(paths: &AppPaths) -> Result<ExitCode> {
     if !io::stdin().is_terminal() {
         bail!("interactive launcher requires a terminal; run `pgh --help` for commands");
     }
+
+    const RESET: &str = "\x1b[0m";
+    const BOLD: &str = "\x1b[1m";
+    const DIM: &str = "\x1b[90m";
+    const CYAN: &str = "\x1b[96m";
+    const GREEN: &str = "\x1b[92m";
+    const YELLOW: &str = "\x1b[93m";
+    const MAGENTA: &str = "\x1b[95m";
+    const WHITE: &str = "\x1b[97m";
 
     let mut active_group = ProjectGroup::Main;
 
@@ -577,65 +604,98 @@ pub fn run_interactive_launcher(paths: &AppPaths) -> Result<ExitCode> {
             .filter(|p| p.project_group == active_group)
             .collect();
 
+        let local_count = visible
+            .iter()
+            .filter(|p| Path::new(&p.local_path).is_dir())
+            .count();
+        let cloud_count = visible.len().saturating_sub(local_count);
+
         let ws_root = primary_workspace_root(&config);
         let new_folders = match ws_root.as_deref() {
             Some(r) => db.scan_unregistered_folders(r).unwrap_or_default(),
             None => Vec::new(),
         };
 
-        let title = if active_group == ProjectGroup::Main {
-            format!("PROGIT WORKSPACE — MAIN ({} projects)", visible.len())
+        let group_label = if active_group == ProjectGroup::Main {
+            "MAIN"
         } else {
-            format!("PROGIT WORKSPACE — ARCHIVED ({} projects)", visible.len())
+            "ARCHIVED"
         };
 
-        println!("\n======================================================================");
-        println!("  {title}");
+        print!("\x1b[2J\x1b[H");
+        println!(
+            "{CYAN}{BOLD}=========================================================================================={RESET}"
+        );
+        println!(
+            "  {WHITE}{BOLD}PROGIT WORKSPACE{RESET} {DIM}|{RESET} {CYAN}{BOLD}{group_label}{RESET} {DIM}({} projects:{RESET} {GREEN}{local_count} LOCAL{RESET}{DIM},{RESET} {YELLOW}{cloud_count} CLOUD{RESET}{DIM}){RESET}",
+            visible.len()
+        );
         if let Some(ref r) = ws_root {
-            println!("  Folder: {}", r.display());
+            println!("  {DIM}Folder: {}{RESET}", display_path(r));
         } else {
-            println!("  Folder: (not set — press [N] or run `pgh import-registry <file>`)");
+            println!(
+                "  {DIM}Folder: (not set - press [N] or run `pgh import-registry <file>`){RESET}"
+            );
         }
-        println!("======================================================================");
+        println!(
+            "{CYAN}{BOLD}=========================================================================================={RESET}"
+        );
         if !new_folders.is_empty() {
             println!(
-                "  [!] NEW FOLDER(S): {}  -> Press [N] to register",
+                "  {YELLOW}{BOLD}[!] NEW FOLDER(S) DETECTED:{RESET} {}  {DIM}-> Press [N] to register{RESET}\n",
                 new_folders.join(", ")
             );
         }
 
         if visible.is_empty() {
-            println!("  (No projects yet. Press [N] to add a folder or [I] to import registry.)");
+            println!(
+                "  {DIM}(No projects yet. Press [N] to add a folder or [I] to import registry.){RESET}"
+            );
         } else {
             for (idx, p) in visible.iter().enumerate() {
-                let loc_tag = if Path::new(&p.local_path).is_dir() {
-                    "[LOCAL]"
+                let is_local = Path::new(&p.local_path).is_dir();
+                let (loc_color, loc_tag) = if is_local {
+                    (GREEN, "[LOCAL]")
                 } else {
-                    "[CLOUD]"
+                    (YELLOW, "[CLOUD]")
                 };
-                let vis_tag = p
+                let vis_upper = p
                     .visibility
                     .as_deref()
                     .unwrap_or("private")
                     .to_ascii_uppercase();
-                let label = p.app_name.as_deref().unwrap_or(&p.name);
-                let desc = p.description.as_deref().unwrap_or("");
+                let vis_color = match vis_upper.as_str() {
+                    "PUBLIC" => CYAN,
+                    "UPSTREAM" => YELLOW,
+                    _ => MAGENTA,
+                };
+                let app_part = match p.app_name.as_deref() {
+                    Some(a) if !a.eq_ignore_ascii_case(&p.name) => format!("{a} - "),
+                    _ => String::new(),
+                };
+                let desc_part = p
+                    .description
+                    .as_deref()
+                    .map(|d| sanitize_ascii_desc(&format!("{app_part}{d}"), 48))
+                    .unwrap_or_else(|| sanitize_ascii_desc(&app_part, 48));
+
                 println!(
-                    " {:>2}. {:<7} [{:<8}] {}  ({}) {}",
+                    " {WHITE}{:>2}.{RESET} {loc_color}{BOLD}{:<7}{RESET} {vis_color}[{:<8}]{RESET} {WHITE}{BOLD}{:<20}{RESET} {DIM}{desc_part}{RESET}",
                     idx + 1,
                     loc_tag,
-                    vis_tag,
-                    p.name,
-                    label,
-                    desc
+                    vis_upper,
+                    p.name
                 );
             }
         }
 
         println!(
-            "\nOptions: [#] Bring Local | [D] Offload (Safe Delete) | [I] Import JSON | [N] Add Folder | [P] Main/Archived | [Q] Quit"
+            "\n{CYAN}------------------------------------------------------------------------------------------{RESET}"
         );
-        print!("Enter choice: ");
+        println!(
+            "  {GREEN}[#]{RESET} Bring Local   {YELLOW}[D]{RESET} Offload   {CYAN}[I]{RESET} Import JSON   {CYAN}[N]{RESET} Add Folder   {MAGENTA}[P]{RESET} Main/Archived   {DIM}[Q] Quit{RESET}"
+        );
+        print!("\n{WHITE}{BOLD}Enter choice:{RESET} ");
         io::stdout().flush()?;
 
         let mut choice = String::new();
@@ -661,6 +721,9 @@ pub fn run_interactive_launcher(paths: &AppPaths) -> Result<ExitCode> {
                     eprintln!("Import failed: {e}");
                 }
             }
+            print!("\n{DIM}Press Enter to continue...{RESET}");
+            io::stdout().flush()?;
+            let _ = io::stdin().read_line(&mut String::new());
         } else if c.eq_ignore_ascii_case("d") {
             print!("Enter project # or name to Offload safely: ");
             io::stdout().flush()?;
@@ -678,9 +741,15 @@ pub fn run_interactive_launcher(paths: &AppPaths) -> Result<ExitCode> {
                     eprintln!("Offload failed: {e}");
                 }
             }
+            print!("\n{DIM}Press Enter to continue...{RESET}");
+            io::stdout().flush()?;
+            let _ = io::stdin().read_line(&mut String::new());
         } else if c.eq_ignore_ascii_case("n") {
             let root = ws_root.unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
-            print!("Folder path inside {} (or full path): ", root.display());
+            print!(
+                "Folder path inside {} (or full path): ",
+                display_path(&root)
+            );
             io::stdout().flush()?;
             let mut fp = String::new();
             io::stdin().read_line(&mut fp)?;
@@ -696,6 +765,9 @@ pub fn run_interactive_launcher(paths: &AppPaths) -> Result<ExitCode> {
                     eprintln!("Add failed: {e}");
                 }
             }
+            print!("\n{DIM}Press Enter to continue...{RESET}");
+            io::stdout().flush()?;
+            let _ = io::stdin().read_line(&mut String::new());
         } else if let Ok(num) = c.parse::<usize>() {
             if let Some(p) = num.checked_sub(1).and_then(|i| visible.get(i)) {
                 if let Err(e) = cmd_bring_local(paths, &p.name, None, false) {
@@ -704,6 +776,9 @@ pub fn run_interactive_launcher(paths: &AppPaths) -> Result<ExitCode> {
             } else {
                 println!("Invalid project number.");
             }
+            print!("\n{DIM}Press Enter to continue...{RESET}");
+            io::stdout().flush()?;
+            let _ = io::stdin().read_line(&mut String::new());
         }
     }
 
