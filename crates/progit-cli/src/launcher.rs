@@ -212,7 +212,9 @@ pub fn cmd_import_registry(
 ) -> Result<ExitCode> {
     let raw = std::fs::read_to_string(registry_file)
         .with_context(|| format!("failed reading registry file '{}'", registry_file.display()))?;
-    let parsed: BatRegistryFile = serde_json::from_str(&raw)
+    // PowerShell 5.1 `Set-Content -Encoding UTF8` prepends a UTF-8 BOM (\u{feff}).
+    let clean = raw.strip_prefix('\u{feff}').unwrap_or(&raw);
+    let parsed: BatRegistryFile = serde_json::from_str(clean)
         .with_context(|| format!("invalid JSON in '{}'", registry_file.display()))?;
 
     let ws_root = match root_override {
