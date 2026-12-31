@@ -166,14 +166,19 @@ const SELECT_COLS: &str = "id, name, local_path, status, remote_url, default_bra
     last_backup_at, created_at, updated_at, app_name, description, visibility, \
     project_group, location_state";
 
+fn strip_verbatim(raw: String) -> String {
+    raw.strip_prefix(r"\\?\").map(str::to_string).unwrap_or(raw)
+}
+
 fn map_project_row(row: &Row<'_>) -> rusqlite::Result<ProjectRecord> {
     let status_raw: String = row.get(3)?;
+    let local_raw: String = row.get(2)?;
     let group_raw: String = row.get(12)?;
     let loc_raw: String = row.get(13)?;
     Ok(ProjectRecord {
         id: row.get(0)?,
         name: row.get(1)?,
-        local_path: row.get(2)?,
+        local_path: strip_verbatim(local_raw),
         status: ProjectStatus::from_db(&status_raw),
         remote_url: row.get(4)?,
         default_branch: row.get(5)?,

@@ -51,7 +51,8 @@ impl GitCli {
         // Remove the empty placeholder file so `git` creates a valid binary index from scratch.
         let _ = std::fs::remove_file(&tmp_index_path);
 
-        let dir_s = repo_dir.to_string_lossy();
+        let clean_dir = progit_core::platform::clean_verbatim_path(repo_dir);
+        let dir_s = clean_dir.to_string_lossy();
 
         // 1. Add `.progit` into the isolated temporary index (zero impact on real index, binary-safe).
         let add_out = Command::new(&resolved)
@@ -137,7 +138,8 @@ impl GitCli {
     /// Fetch the hidden ref `ref_name` from `remote` and extract `.progit/` into `repo_dir`
     /// without modifying `HEAD`, `main`, or the user's staging area.
     pub fn fetch_vault_ref(&self, repo_dir: &Path, remote: &str, ref_name: &str) -> Result<bool> {
-        let dir_s = repo_dir.to_string_lossy();
+        let clean_dir = progit_core::platform::clean_verbatim_path(repo_dir);
+        let dir_s = clean_dir.to_string_lossy();
         let refspec = format!("{ref_name}:{ref_name}");
         let fetch_out = self.run(&["-C", &dir_s, "fetch", remote, &refspec])?;
         if !fetch_out.success() {

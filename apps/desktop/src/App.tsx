@@ -265,7 +265,12 @@ export default function App() {
               </div>
             </div>
           )}
-          {error && <div className="banner err">{error}</div>}
+          {error && (
+            <div className="banner err" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+              <span>{error}</span>
+              <button className="btn" onClick={() => setError(null)}>Dismiss</button>
+            </div>
+          )}
 
           {section === "launchpad" && (
             <LaunchpadView

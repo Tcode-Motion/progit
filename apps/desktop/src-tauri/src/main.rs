@@ -476,13 +476,14 @@ async fn project_add(app: AppHandle, path: String, name: Option<String>) -> Resu
     tauri::async_runtime::spawn_blocking(move || {
         let (_, cfg, db) = open_ctx()?;
         let canon = std::fs::canonicalize(path.trim()).map_err(err_str)?;
+        let clean = progit_core::platform::clean_verbatim_path(&canon);
         let git = GitCli::new(cfg.git.binary_path);
-        let st = git.inspect_repo(&canon).map_err(err_str)?;
-        let default_name = canon.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "project".into());
+        let st = git.inspect_repo(&clean).map_err(err_str)?;
+        let default_name = clean.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "project".into());
         let final_name = name.filter(|s| !s.trim().is_empty()).unwrap_or(default_name);
         let rec = db.add_project(&NewProject {
             name: final_name,
-            local_path: canon.display().to_string(),
+            local_path: clean.display().to_string(),
             remote_url: st.primary_remote_url().map(str::to_string),
             default_branch: st.branch,
             ..NewProject::default()
@@ -521,9 +522,9 @@ async fn project_remove(id: String) -> Result<bool, String> {
 
 #[tauri::command]
 async fn open_in_explorer(path: String) -> Result<(), String> {
-    let target = PathBuf::from(path.trim());
+    let target = progit_core::platform::clean_verbatim_path(Path::new(path.trim()));
     if !target.exists() {
-        return Err("path does not exist".into());
+        return Err(format!("Path does not exist: {}", target.display()));
     }
     #[cfg(target_os = "windows")]
     let res = Command::new("explorer").arg(&target).spawn();
@@ -614,7 +615,8 @@ async fn git_commit(path: String, message: String) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let (_, cfg, db) = open_ctx()?;
         let oid = GitCli::new(cfg.git.binary_path).commit_staged(Path::new(&path), &message).map_err(err_str)?;
-        record_op(&db, None, "git_commit", "success", &format!("Created commit {}", &oid.chars().take(7).collect::<String>()));
+        let short = oid.chars().take(7).collect::<String>();
+        record_op(&db, None, "git_commit", "success", &format!("Created commit {short}"));
         Ok(oid)
     })
     .await

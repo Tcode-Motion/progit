@@ -12,6 +12,10 @@ interface Props {
 
 type Filter = "all" | "local" | "cloud" | "archived";
 
+function cleanDesc(raw: string): string {
+  return raw.replace(/ΓÇö|ΓÇô/g, "—").replace(/ΓÇª/g, "…");
+}
+
 function parentFolder(localPath: string): string {
   const cleaned = localPath.replace(/^\\\\\?\\/, "");
   const idx = Math.max(cleaned.lastIndexOf("\\"), cleaned.lastIndexOf("/"));
@@ -177,7 +181,7 @@ export function LaunchpadView({
                         )}
                       </div>
                       <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
-                        {p.description || p.local_path}
+                        {cleanDesc(p.description || p.local_path)}
                       </div>
                     </div>
 

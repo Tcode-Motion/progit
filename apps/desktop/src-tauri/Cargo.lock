@@ -2454,7 +2454,7 @@ dependencies = [
 
 [[package]]
 name = "progit-backup"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "progit-core",
  "progit-git",
@@ -2469,7 +2469,7 @@ dependencies = [
 
 [[package]]
 name = "progit-config"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "progit-core",
  "serde",
@@ -2479,7 +2479,7 @@ dependencies = [
 
 [[package]]
 name = "progit-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "directories",
  "serde",
@@ -2489,7 +2489,7 @@ dependencies = [
 
 [[package]]
 name = "progit-desktop"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "progit-backup",
  "progit-config",
@@ -2512,15 +2512,16 @@ dependencies = [
 
 [[package]]
 name = "progit-git"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "progit-core",
  "serde",
+ "tempfile",
 ]
 
 [[package]]
 name = "progit-github"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "progit-core",
  "progit-security",
@@ -2533,7 +2534,7 @@ dependencies = [
 
 [[package]]
 name = "progit-restore"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "progit-backup",
  "progit-core",
@@ -2544,11 +2545,12 @@ dependencies = [
  "progit-vault",
  "serde",
  "serde_json",
+ "zeroize",
 ]
 
 [[package]]
 name = "progit-security"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "argon2",
  "base64 0.22.1",
@@ -2559,13 +2561,14 @@ dependencies = [
  "rand 0.8.8",
  "secrecy",
  "serde",
+ "serde_json",
  "sha2 0.10.9",
  "zeroize",
 ]
 
 [[package]]
 name = "progit-storage"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "progit-core",
  "rusqlite",
@@ -2575,7 +2578,7 @@ dependencies = [
 
 [[package]]
 name = "progit-vault"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base64 0.22.1",
  "hex",
