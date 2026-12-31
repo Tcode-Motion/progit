@@ -592,7 +592,10 @@ fn project_parent_folder(proj: &ProjectRecord) -> String {
 fn local_backup_badge(proj: &ProjectRecord) -> (&'static str, &'static str) {
     let local_dir = Path::new(&proj.local_path);
     if !local_dir.is_dir() {
-        return ("\x1b[90m", "   -     ");
+        if proj.last_backup_at.is_some() {
+            return ("\x1b[92m", "[BK:OK]  ");
+        }
+        return ("\x1b[91m", "[NO BK]  ");
     }
     let vault = Vault::at_project(local_dir);
     if vault.header_path().exists() && !vault.list_manifests().is_empty() {
@@ -1347,7 +1350,7 @@ fn run_backup_check_interactive(paths: &AppPaths, ordered: &[ProjectRecord]) {
     };
 
     print!(
-        "\n{CYAN}{BOLD}Backup Check / Sync (.progit/){RESET}\nEnter project # for one, or {GREEN}{BOLD}0{RESET} to check & sync ALL local projects: "
+        "\n{CYAN}{BOLD}Backup Check / Sync (.progit/){RESET}\nEnter project # for one, or {GREEN}{BOLD}0{RESET} to check ALL projects (init/backup local + check GitHub for cloud): "
     );
     let _ = io::stdout().flush();
     let mut input = String::new();
@@ -1360,20 +1363,10 @@ fn run_backup_check_interactive(paths: &AppPaths, ordered: &[ProjectRecord]) {
     }
 
     let targets: Vec<&ProjectRecord> = if raw == "0" {
-        ordered
-            .iter()
-            .filter(|p| Path::new(&p.local_path).is_dir())
-            .collect()
+        ordered.iter().collect()
     } else if let Ok(n) = raw.parse::<usize>() {
         match ordered.get(n.saturating_sub(1)) {
-            Some(p) if Path::new(&p.local_path).is_dir() => vec![p],
-            Some(p) => {
-                println!(
-                    "{YELLOW}'{}' is CLOUD-only. Bring it local first with [#].{RESET}",
-                    p.name
-                );
-                return;
-            }
+            Some(p) => vec![p],
             None => {
                 println!("{YELLOW}Invalid project number.{RESET}");
                 return;
@@ -1385,22 +1378,64 @@ fn run_backup_check_interactive(paths: &AppPaths, ordered: &[ProjectRecord]) {
     };
 
     if targets.is_empty() {
-        println!("{YELLOW}No local projects found to check.{RESET}");
+        println!("{YELLOW}No projects found to check.{RESET}");
         return;
     }
 
     let git = GitCli::new(config.git.binary_path);
+    let gh = GhCli::new(config.github.gh_binary_path.clone());
+    let gh_exe_opt = gh.discover();
     let mut ok_count = 0usize;
     let mut missing_vault = 0usize;
     let mut warn_count = 0usize;
     let mut cached_pass: Option<SecretString> = None;
 
     println!(
-        "\n{CYAN}{BOLD}=== Checking {} local project(s) ==={RESET}",
+        "\n{CYAN}{BOLD}=== Checking {} project(s) ==={RESET}",
         targets.len()
     );
     for p in targets {
         let dir = Path::new(&p.local_path);
+        if !dir.is_dir() {
+            // Cloud-only repo: check GitHub API (read-only, no clone needed) for `.progit/`!
+            let slug = p
+                .remote_url
+                .as_deref()
+                .and_then(parse_github_repo_slug)
+                .map(|(o, r)| format!("{o}/{r}"));
+            match (gh_exe_opt.as_deref(), slug) {
+                (Some(gh_exe), Some(slug)) => {
+                    let api_path = format!("repos/{slug}/contents/.progit");
+                    let exe = gh_exe.to_string_lossy();
+                    match run_command(&exe, &["api", &api_path, "--silent"]) {
+                        Ok(out) if out.success() => {
+                            let _ = db.record_project_backup(&p.id, &utc_now_rfc3339());
+                            ok_count += 1;
+                            println!(
+                                "  {GREEN}{BOLD}[GH:OK]{RESET}    {:<22} {DIM}.progit/ found on GitHub ({slug}){RESET}",
+                                short_name(&p.name, 22)
+                            );
+                        }
+                        _ => {
+                            missing_vault += 1;
+                            println!(
+                                "  {RED}[GH:NO BK]{RESET} {:<22} {DIM}no .progit/ on GitHub - press [#] to clone & init{RESET}",
+                                short_name(&p.name, 22)
+                            );
+                        }
+                    }
+                }
+                _ => {
+                    warn_count += 1;
+                    println!(
+                        "  {YELLOW}[CLOUD]{RESET}    {:<22} {DIM}gh unavailable or no GitHub URL{RESET}",
+                        short_name(&p.name, 22)
+                    );
+                }
+            }
+            continue;
+        }
+
         let vault = Vault::at_project(dir);
         let ignored = git.list_ignored_files(dir).unwrap_or_default();
         let important: Vec<String> = ignored
@@ -1409,14 +1444,48 @@ fn run_backup_check_interactive(paths: &AppPaths, ordered: &[ProjectRecord]) {
             .collect();
 
         if !vault.header_path().exists() {
-            missing_vault += 1;
-            println!(
-                "  {RED}{BOLD}[NO VAULT]{RESET} {:<22} {DIM}{} important ignored file(s) — run `pgh vault init {}`{RESET}",
+            print!(
+                "  {RED}{BOLD}[NO VAULT]{RESET} {:<22} ({} important ignored file(s)). Init .progit/ vault now? [y/N]: ",
                 short_name(&p.name, 22),
-                important.len(),
-                p.name
+                important.len()
             );
-            continue;
+            let _ = io::stdout().flush();
+            let mut ans = String::new();
+            let _ = io::stdin().read_line(&mut ans);
+            if !matches!(ans.trim().to_ascii_lowercase().as_str(), "y" | "yes") {
+                missing_vault += 1;
+                continue;
+            }
+            let pass = match cached_pass {
+                Some(ref s) => s.clone(),
+                None => match read_secret_prompt(
+                    "PROGIT_VAULT_PASSPHRASE",
+                    &format!("New vault passphrase for '{}' (reused for batch)", p.name),
+                ) {
+                    Ok(s) => {
+                        cached_pass = Some(s.clone());
+                        s
+                    }
+                    Err(_) => {
+                        warn_count += 1;
+                        continue;
+                    }
+                },
+            };
+            match vault.init(&pass, None) {
+                Ok((_, recovery_phrase)) => {
+                    use secrecy::ExposeSecret;
+                    println!(
+                        "    {YELLOW}{BOLD}SAVE THIS 24-WORD RECOVERY PHRASE OFFLINE (shown once):{RESET}\n    {CYAN}{}{RESET}",
+                        recovery_phrase.expose_secret()
+                    );
+                }
+                Err(e) => {
+                    warn_count += 1;
+                    println!("    {RED}Init failed: {e}{RESET}");
+                    continue;
+                }
+            }
         }
 
         // Try unlocking with cached passphrase (asked once for the batch).
