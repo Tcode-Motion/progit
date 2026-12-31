@@ -581,6 +581,38 @@ fn sanitize_ascii_desc(raw: &str, max_len: usize) -> String {
     out
 }
 
+fn project_parent_folder(proj: &ProjectRecord) -> String {
+    let p = Path::new(&proj.local_path);
+    match p.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => display_path(parent),
+        _ => "Other".to_string(),
+    }
+}
+
+fn local_backup_badge(proj: &ProjectRecord) -> (&'static str, &'static str) {
+    let local_dir = Path::new(&proj.local_path);
+    if !local_dir.is_dir() {
+        return ("\x1b[90m", "   -     ");
+    }
+    let vault = Vault::at_project(local_dir);
+    if vault.header_path().exists() && !vault.list_manifests().is_empty() {
+        ("\x1b[92m", "[BK:OK]  ")
+    } else if vault.header_path().exists() {
+        ("\x1b[93m", "[BK:EMPT]")
+    } else {
+        ("\x1b[91m", "[NO BK]  ")
+    }
+}
+
+fn short_name(name: &str, max_len: usize) -> String {
+    if name.chars().count() <= max_len {
+        return name.to_string();
+    }
+    let mut out: String = name.chars().take(max_len.saturating_sub(3)).collect();
+    out.push_str("...");
+    out
+}
+
 /// Interactive single-screen launcher modeled after `Documents_Project_Cloner.bat`.
 pub fn run_interactive_launcher(paths: &AppPaths) -> Result<ExitCode> {
     if !io::stdin().is_terminal() {
@@ -593,6 +625,7 @@ pub fn run_interactive_launcher(paths: &AppPaths) -> Result<ExitCode> {
     const CYAN: &str = "\x1b[96m";
     const GREEN: &str = "\x1b[92m";
     const YELLOW: &str = "\x1b[93m";
+    const RED: &str = "\x1b[91m";
     const MAGENTA: &str = "\x1b[95m";
     const WHITE: &str = "\x1b[97m";
 
@@ -601,22 +634,62 @@ pub fn run_interactive_launcher(paths: &AppPaths) -> Result<ExitCode> {
     loop {
         let (config, db) = open_cfg_and_db(paths)?;
         let all_projects = db.list_projects()?;
-        let visible: Vec<&ProjectRecord> = all_projects
-            .iter()
+        let filtered: Vec<ProjectRecord> = all_projects
+            .into_iter()
             .filter(|p| p.project_group == active_group)
             .collect();
 
-        let local_count = visible
+        // Group projects automatically by parent folder so multi-workspace setups stay separated.
+        let mut groups_map: std::collections::BTreeMap<String, Vec<ProjectRecord>> =
+            std::collections::BTreeMap::new();
+        for p in filtered {
+            let folder_key = project_parent_folder(&p);
+            groups_map.entry(folder_key).or_default().push(p);
+        }
+
+        // Flatten in displayed order so sequential numbers [#] match the screen exactly.
+        let mut ordered: Vec<ProjectRecord> = Vec::new();
+        let mut grouped_ranges: Vec<(String, usize, usize)> = Vec::new();
+        for (folder, mut items) in groups_map {
+            items.sort_by_key(|p| p.name.to_ascii_lowercase());
+            let start = ordered.len();
+            ordered.extend(items);
+            grouped_ranges.push((folder, start, ordered.len()));
+        }
+
+        let local_count = ordered
             .iter()
             .filter(|p| Path::new(&p.local_path).is_dir())
             .count();
-        let cloud_count = visible.len().saturating_sub(local_count);
+        let cloud_count = ordered.len().saturating_sub(local_count);
+        let backup_missing_count = ordered
+            .iter()
+            .filter(|p| {
+                let d = Path::new(&p.local_path);
+                if !d.is_dir() {
+                    return false;
+                }
+                let v = Vault::at_project(d);
+                !v.header_path().exists() || v.list_manifests().is_empty()
+            })
+            .count();
 
-        let ws_root = primary_workspace_root(&config);
-        let new_folders = match ws_root.as_deref() {
-            Some(r) => db.scan_unregistered_folders(r).unwrap_or_default(),
-            None => Vec::new(),
+        let ws_roots = if !config.workspace.workspace_roots.is_empty() {
+            config.workspace.workspace_roots.clone()
+        } else if let Some(ref d) = config.workspace.default_project_dir {
+            vec![d.clone()]
+        } else {
+            Vec::new()
         };
+
+        let mut new_folders: Vec<String> = Vec::new();
+        for r in &ws_roots {
+            if let Ok(found) = db.scan_unregistered_folders(r) {
+                for f in found {
+                    new_folders.push(f);
+                }
+            }
+        }
 
         let group_label = if active_group == ProjectGroup::Main {
             "MAIN"
@@ -626,76 +699,105 @@ pub fn run_interactive_launcher(paths: &AppPaths) -> Result<ExitCode> {
 
         print!("\x1b[2J\x1b[H");
         println!(
-            "{CYAN}{BOLD}=========================================================================================={RESET}"
+            "{CYAN}{BOLD}=================================================================================================={RESET}"
         );
-        println!(
-            "  {WHITE}{BOLD}PROGIT WORKSPACE{RESET} {DIM}|{RESET} {CYAN}{BOLD}{group_label}{RESET} {DIM}({} projects:{RESET} {GREEN}{local_count} LOCAL{RESET}{DIM},{RESET} {YELLOW}{cloud_count} CLOUD{RESET}{DIM}){RESET}",
-            visible.len()
-        );
-        if let Some(ref r) = ws_root {
-            println!("  {DIM}Folder: {}{RESET}", display_path(r));
+        let bk_summary = if backup_missing_count == 0 && local_count > 0 {
+            format!("{GREEN}ALL LOCAL BACKED UP{RESET}")
+        } else if backup_missing_count > 0 {
+            format!("{RED}{backup_missing_count} NO BACKUP{RESET}")
         } else {
+            format!("{DIM}0 LOCAL{RESET}")
+        };
+        println!(
+            "  {WHITE}{BOLD}PROGIT WORKSPACE{RESET} {DIM}|{RESET} {CYAN}{BOLD}{group_label}{RESET} {DIM}({} projects:{RESET} {GREEN}{local_count} LOCAL{RESET}{DIM},{RESET} {YELLOW}{cloud_count} CLOUD{RESET}{DIM},{RESET} {bk_summary}{DIM}){RESET}",
+            ordered.len()
+        );
+        if ws_roots.is_empty() {
             println!(
-                "  {DIM}Folder: (not set - press [N] or run `pgh import-registry <file>`){RESET}"
+                "  {DIM}Folders: (none set - press [N] or run `pgh import-registry <file>`){RESET}"
+            );
+        } else {
+            let joined: Vec<String> = ws_roots.iter().map(|r| display_path(r)).collect();
+            println!(
+                "  {DIM}Folders ({}): {}{RESET}",
+                joined.len(),
+                joined.join("  |  ")
             );
         }
         println!(
-            "{CYAN}{BOLD}=========================================================================================={RESET}"
+            "{CYAN}{BOLD}=================================================================================================={RESET}"
         );
+
         if !new_folders.is_empty() {
             println!(
-                "  {YELLOW}{BOLD}[!] NEW FOLDER(S) DETECTED:{RESET} {}  {DIM}-> Press [N] to register{RESET}\n",
-                new_folders.join(", ")
+                "  {YELLOW}{BOLD}[!] NEW FOLDER(S):{RESET} {}  {DIM}-> Press [N] to register{RESET}",
+                sanitize_ascii_desc(&new_folders.join(", "), 64)
             );
         }
 
-        if visible.is_empty() {
+        if ordered.is_empty() {
             println!(
                 "  {DIM}(No projects yet. Press [N] to add a folder or [I] to import registry.){RESET}"
             );
         } else {
-            for (idx, p) in visible.iter().enumerate() {
-                let is_local = Path::new(&p.local_path).is_dir();
-                let (loc_color, loc_tag) = if is_local {
-                    (GREEN, "[LOCAL]")
-                } else {
-                    (YELLOW, "[CLOUD]")
-                };
-                let vis_upper = p
-                    .visibility
-                    .as_deref()
-                    .unwrap_or("private")
-                    .to_ascii_uppercase();
-                let vis_color = match vis_upper.as_str() {
-                    "PUBLIC" => CYAN,
-                    "UPSTREAM" => YELLOW,
-                    _ => MAGENTA,
-                };
-                let app_part = match p.app_name.as_deref() {
-                    Some(a) if !a.eq_ignore_ascii_case(&p.name) => format!("{a} - "),
-                    _ => String::new(),
-                };
-                let desc_part = p
-                    .description
-                    .as_deref()
-                    .map(|d| sanitize_ascii_desc(&format!("{app_part}{d}"), 48))
-                    .unwrap_or_else(|| sanitize_ascii_desc(&app_part, 48));
-
+            for (folder, start, end) in &grouped_ranges {
+                let slice = &ordered[*start..*end];
+                let f_local = slice
+                    .iter()
+                    .filter(|p| Path::new(&p.local_path).is_dir())
+                    .count();
+                let f_cloud = slice.len().saturating_sub(f_local);
                 println!(
-                    " {WHITE}{:>2}.{RESET} {loc_color}{BOLD}{:<7}{RESET} {vis_color}[{:<8}]{RESET} {WHITE}{BOLD}{:<20}{RESET} {DIM}{desc_part}{RESET}",
-                    idx + 1,
-                    loc_tag,
-                    vis_upper,
-                    p.name
+                    "\n  {CYAN}{BOLD}[FOLDER] {folder}{RESET}  {DIM}({} total: {f_local} local, {f_cloud} cloud){RESET}",
+                    slice.len()
                 );
+
+                for (offset, p) in slice.iter().enumerate() {
+                    let idx = start + offset;
+                    let is_local = Path::new(&p.local_path).is_dir();
+                    let (loc_color, loc_tag) = if is_local {
+                        (GREEN, "[LOCAL]")
+                    } else {
+                        (YELLOW, "[CLOUD]")
+                    };
+                    let (bk_color, bk_tag) = local_backup_badge(p);
+                    let vis_upper = p
+                        .visibility
+                        .as_deref()
+                        .unwrap_or("private")
+                        .to_ascii_uppercase();
+                    let vis_color = match vis_upper.as_str() {
+                        "PUBLIC" => CYAN,
+                        "UPSTREAM" => YELLOW,
+                        _ => MAGENTA,
+                    };
+                    let app_part = match p.app_name.as_deref() {
+                        Some(a) if !a.eq_ignore_ascii_case(&p.name) => format!("{a} - "),
+                        _ => String::new(),
+                    };
+                    let desc_part = p
+                        .description
+                        .as_deref()
+                        .map(|d| sanitize_ascii_desc(&format!("{app_part}{d}"), 36))
+                        .unwrap_or_else(|| sanitize_ascii_desc(&app_part, 36));
+                    let name_col = short_name(&p.name, 22);
+
+                    println!(
+                        " {WHITE}{:>2}.{RESET} {loc_color}{BOLD}{:<7}{RESET} {bk_color}{bk_tag}{RESET} {vis_color}[{:<8}]{RESET} {WHITE}{BOLD}{:<22}{RESET} {DIM}{desc_part}{RESET}",
+                        idx + 1,
+                        loc_tag,
+                        vis_upper,
+                        name_col
+                    );
+                }
             }
         }
 
         println!(
-            "\n{CYAN}------------------------------------------------------------------------------------------{RESET}"
+            "\n{CYAN}--------------------------------------------------------------------------------------------------{RESET}"
         );
         println!(
-            "  {GREEN}[#]{RESET} Bring Local   {YELLOW}[D]{RESET} Offload   {CYAN}[E]{RESET} Edit   {MAGENTA}[G]{RESET} GitHub   {CYAN}[I]{RESET} Import   {CYAN}[N]{RESET} Add   {MAGENTA}[P]{RESET} Main/Arch   {GREEN}[H]{RESET} Help   {DIM}[Q] Quit{RESET}"
+            "  {GREEN}[#]{RESET} Bring Local  {GREEN}[B]{RESET} Backup Check/Sync  {CYAN}[S]{RESET} Git Sync  {YELLOW}[D]{RESET} Offload  {CYAN}[E]{RESET} Edit  {MAGENTA}[G]{RESET} GitHub  {CYAN}[I]{RESET} Import  {CYAN}[N]{RESET} Add  {MAGENTA}[P]{RESET} Main/Arch  {GREEN}[H]{RESET} Help  {DIM}[Q] Quit{RESET}"
         );
         print!("\n{WHITE}{BOLD}Enter choice:{RESET} ");
         io::stdout().flush()?;
@@ -704,8 +806,17 @@ pub fn run_interactive_launcher(paths: &AppPaths) -> Result<ExitCode> {
         io::stdin().read_line(&mut choice)?;
         let c = choice.trim();
 
+        let visible: Vec<&ProjectRecord> = ordered.iter().collect();
+        let ws_root = ws_roots.first().cloned();
+
         if c.eq_ignore_ascii_case("q") {
             break;
+        } else if c.eq_ignore_ascii_case("b") {
+            run_backup_check_interactive(paths, &ordered);
+            pause_enter();
+        } else if c.eq_ignore_ascii_case("s") {
+            run_git_sync_interactive(paths, &ordered);
+            pause_enter();
         } else if c.eq_ignore_ascii_case("h") {
             show_colorful_help();
             pause_enter();
@@ -853,6 +964,35 @@ fn edit_project_interactive(paths: &AppPaths, proj: &ProjectRecord) -> Result<()
     println!("{DIM}(Press Enter to keep the current value){RESET}\n");
 
     let new_name = prompt_with_default("Project name", &proj.name)?;
+    if new_name != proj.name {
+        if let Some(existing) = db.find_project(&new_name)? {
+            if existing.id != proj.id {
+                println!(
+                    "  {YELLOW}[DUPLICATE]{RESET} '{}' is already registered ({} - {}).",
+                    existing.name,
+                    existing.location_state.as_str().to_ascii_uppercase(),
+                    display_path(Path::new(&existing.local_path))
+                );
+                print!(
+                    "  Remove this duplicate entry '{}' from ProGit (local files untouched)? [y/N]: ",
+                    proj.name
+                );
+                io::stdout().flush()?;
+                let mut ans = String::new();
+                io::stdin().read_line(&mut ans)?;
+                if matches!(ans.trim().to_ascii_lowercase().as_str(), "y" | "yes") {
+                    db.remove_project(&proj.id)?;
+                    println!(
+                        "{GREEN}{BOLD}[REMOVED]{RESET} Duplicate entry '{}' unregistered.",
+                        proj.name
+                    );
+                } else {
+                    println!("Cancelled - nothing changed.");
+                }
+                return Ok(());
+            }
+        }
+    }
     if new_name != proj.name {
         if let Some(existing) = db.find_project(&new_name)? {
             if existing.id != proj.id {
@@ -1143,6 +1283,8 @@ fn show_colorful_help() {
 
     println!("\n{GREEN}{BOLD}LAUNCHER SHORTCUT KEYS{RESET}");
     println!("  {GREEN}[#]{RESET}    Bring Local       Clone from GitHub + auto-restore encrypted .progit/ files");
+    println!("  {GREEN}[B]{RESET}    Backup Check/Sync Enter # for one repo or 0 to check & backup ALL local repos");
+    println!("  {CYAN}[S]{RESET}    Git Sync Check    Enter # for one repo or 0 to inspect ALL local repos");
     println!("  {YELLOW}[D]{RESET}    Offload           Backup + verify + deletion gate + remove local copy");
     println!("  {CYAN}[E]{RESET}    Edit Project      Edit name, app name, description, visibility & verified GitHub URL");
     println!("  {MAGENTA}[G]{RESET}    GitHub Account    View `gh` status, login, logout & run `pgh doctor`");
@@ -1188,4 +1330,283 @@ fn show_colorful_help() {
     );
     println!("  {GREEN}pgh update{RESET}                     Check, verify SHA-256 & update pgh");
     println!("  {GREEN}pgh guide [topic]{RESET}              Full terminal handbook");
+}
+
+fn run_backup_check_interactive(paths: &AppPaths, ordered: &[ProjectRecord]) {
+    const RESET: &str = "\x1b[0m";
+    const BOLD: &str = "\x1b[1m";
+    const CYAN: &str = "\x1b[96m";
+    const GREEN: &str = "\x1b[92m";
+    const YELLOW: &str = "\x1b[93m";
+    const RED: &str = "\x1b[91m";
+    const DIM: &str = "\x1b[90m";
+
+    let Ok((config, db)) = open_cfg_and_db(paths) else {
+        println!("{RED}Could not open ProGit database.{RESET}");
+        return;
+    };
+
+    print!(
+        "\n{CYAN}{BOLD}Backup Check / Sync (.progit/){RESET}\nEnter project # for one, or {GREEN}{BOLD}0{RESET} to check & sync ALL local projects: "
+    );
+    let _ = io::stdout().flush();
+    let mut input = String::new();
+    if io::stdin().read_line(&mut input).is_err() {
+        return;
+    }
+    let raw = input.trim();
+    if raw.is_empty() {
+        return;
+    }
+
+    let targets: Vec<&ProjectRecord> = if raw == "0" {
+        ordered
+            .iter()
+            .filter(|p| Path::new(&p.local_path).is_dir())
+            .collect()
+    } else if let Ok(n) = raw.parse::<usize>() {
+        match ordered.get(n.saturating_sub(1)) {
+            Some(p) if Path::new(&p.local_path).is_dir() => vec![p],
+            Some(p) => {
+                println!(
+                    "{YELLOW}'{}' is CLOUD-only. Bring it local first with [#].{RESET}",
+                    p.name
+                );
+                return;
+            }
+            None => {
+                println!("{YELLOW}Invalid project number.{RESET}");
+                return;
+            }
+        }
+    } else {
+        println!("{YELLOW}Enter a project number or 0.{RESET}");
+        return;
+    };
+
+    if targets.is_empty() {
+        println!("{YELLOW}No local projects found to check.{RESET}");
+        return;
+    }
+
+    let git = GitCli::new(config.git.binary_path);
+    let mut ok_count = 0usize;
+    let mut missing_vault = 0usize;
+    let mut warn_count = 0usize;
+    let mut cached_pass: Option<SecretString> = None;
+
+    println!(
+        "\n{CYAN}{BOLD}=== Checking {} local project(s) ==={RESET}",
+        targets.len()
+    );
+    for p in targets {
+        let dir = Path::new(&p.local_path);
+        let vault = Vault::at_project(dir);
+        let ignored = git.list_ignored_files(dir).unwrap_or_default();
+        let important: Vec<String> = ignored
+            .into_iter()
+            .filter(|f| classify_ignored_path(f).class == IgnoredClass::Important)
+            .collect();
+
+        if !vault.header_path().exists() {
+            missing_vault += 1;
+            println!(
+                "  {RED}{BOLD}[NO VAULT]{RESET} {:<22} {DIM}{} important ignored file(s) — run `pgh vault init {}`{RESET}",
+                short_name(&p.name, 22),
+                important.len(),
+                p.name
+            );
+            continue;
+        }
+
+        // Try unlocking with cached passphrase (asked once for the batch).
+        let pass = match cached_pass {
+            Some(ref s) => s.clone(),
+            None => match read_secret_prompt(
+                "PROGIT_VAULT_PASSPHRASE",
+                &format!("Vault passphrase for '{}' (reused for batch)", p.name),
+            ) {
+                Ok(s) => {
+                    cached_pass = Some(s.clone());
+                    s
+                }
+                Err(_) => {
+                    warn_count += 1;
+                    println!(
+                        "  {YELLOW}[SKIPPED]{RESET}  {:<22} {DIM}no passphrase provided{RESET}",
+                        short_name(&p.name, 22)
+                    );
+                    continue;
+                }
+            },
+        };
+
+        let (_, vk) = match vault.unlock_with_passphrase(&pass) {
+            Ok(pair) => pair,
+            Err(_) => {
+                // Allow a different passphrase for this specific repo.
+                match read_secret_prompt(
+                    "PROGIT_VAULT_PASSPHRASE_RETRY",
+                    &format!(
+                        "Passphrase didn't match '{}'; enter repo passphrase",
+                        p.name
+                    ),
+                ) {
+                    Ok(retry) => match vault.unlock_with_passphrase(&retry) {
+                        Ok(pair) => pair,
+                        Err(e) => {
+                            warn_count += 1;
+                            println!(
+                                "  {RED}[BAD PASS]{RESET} {:<22} {DIM}{e}{RESET}",
+                                short_name(&p.name, 22)
+                            );
+                            continue;
+                        }
+                    },
+                    Err(_) => {
+                        warn_count += 1;
+                        continue;
+                    }
+                }
+            }
+        };
+
+        if !important.is_empty() {
+            let head = git.inspect_repo(dir).ok().and_then(|s| s.head_oid);
+            match create_backup(&vault, &vk, head, &important, DEFAULT_CHUNK_SIZE_BYTES) {
+                Ok(b) => {
+                    let vr = verify_backup(&vault, &vk, &b.backup_id);
+                    if vr.ok {
+                        let _ = db.record_project_backup(&p.id, &utc_now_rfc3339());
+                        ok_count += 1;
+                        println!(
+                            "  {GREEN}{BOLD}[SYNCED]{RESET}   {:<22} {DIM}{} file(s) encrypted & verified{RESET}",
+                            short_name(&p.name, 22),
+                            b.file_count
+                        );
+                    } else {
+                        warn_count += 1;
+                        println!(
+                            "  {RED}[TAMPER]{RESET}   {:<22} {DIM}{}{RESET}",
+                            short_name(&p.name, 22),
+                            vr.errors.join("; ")
+                        );
+                    }
+                }
+                Err(e) => {
+                    warn_count += 1;
+                    println!(
+                        "  {RED}[ERROR]{RESET}    {:<22} {DIM}{e}{RESET}",
+                        short_name(&p.name, 22)
+                    );
+                }
+            }
+        } else if let Some(last) = vault.list_manifests().last() {
+            let vr = verify_backup(&vault, &vk, last);
+            if vr.ok {
+                ok_count += 1;
+                println!(
+                    "  {GREEN}{BOLD}[OK]{RESET}       {:<22} {DIM}vault verified ({} files){RESET}",
+                    short_name(&p.name, 22),
+                    vr.files_checked
+                );
+            } else {
+                warn_count += 1;
+                println!(
+                    "  {RED}[FAIL]{RESET}     {:<22} {DIM}{}{RESET}",
+                    short_name(&p.name, 22),
+                    vr.errors.join("; ")
+                );
+            }
+        } else {
+            ok_count += 1;
+            println!(
+                "  {GREEN}[OK]{RESET}       {:<22} {DIM}vault initialized, no ignored secrets{RESET}",
+                short_name(&p.name, 22)
+            );
+        }
+    }
+
+    println!(
+        "\n{BOLD}Summary:{RESET} {GREEN}{ok_count} OK{RESET} | {RED}{missing_vault} Missing .progit/{RESET} | {YELLOW}{warn_count} Warnings{RESET}"
+    );
+}
+
+fn run_git_sync_interactive(paths: &AppPaths, ordered: &[ProjectRecord]) {
+    const RESET: &str = "\x1b[0m";
+    const BOLD: &str = "\x1b[1m";
+    const CYAN: &str = "\x1b[96m";
+    const GREEN: &str = "\x1b[92m";
+    const YELLOW: &str = "\x1b[93m";
+    const RED: &str = "\x1b[91m";
+    const DIM: &str = "\x1b[90m";
+
+    let Ok((config, _db)) = open_cfg_and_db(paths) else {
+        println!("{RED}Could not open ProGit config.{RESET}");
+        return;
+    };
+
+    print!(
+        "\n{CYAN}{BOLD}Git Sync Check{RESET}\nEnter project # for one, or {GREEN}{BOLD}0{RESET} to inspect ALL local repos: "
+    );
+    let _ = io::stdout().flush();
+    let mut input = String::new();
+    if io::stdin().read_line(&mut input).is_err() {
+        return;
+    }
+    let raw = input.trim();
+    if raw.is_empty() {
+        return;
+    }
+
+    let targets: Vec<&ProjectRecord> = if raw == "0" {
+        ordered
+            .iter()
+            .filter(|p| Path::new(&p.local_path).is_dir())
+            .collect()
+    } else if let Ok(n) = raw.parse::<usize>() {
+        match ordered.get(n.saturating_sub(1)) {
+            Some(p) if Path::new(&p.local_path).is_dir() => vec![p],
+            _ => {
+                println!("{YELLOW}Invalid or CLOUD-only project.{RESET}");
+                return;
+            }
+        }
+    } else {
+        return;
+    };
+
+    let git = GitCli::new(config.git.binary_path);
+    println!(
+        "\n{CYAN}{BOLD}=== Git Status for {} local repo(s) ==={RESET}",
+        targets.len()
+    );
+    for p in targets {
+        let dir = Path::new(&p.local_path);
+        match git.inspect_repo(dir) {
+            Ok(st) => {
+                let branch = st.branch.as_deref().unwrap_or("-");
+                if !st.is_dirty && st.ahead == 0 && st.behind == 0 {
+                    println!(
+                        "  {GREEN}{BOLD}[SYNCED]{RESET}   {:<22} {DIM}{branch} (clean){RESET}",
+                        short_name(&p.name, 22)
+                    );
+                } else {
+                    println!(
+                        "  {YELLOW}{BOLD}[CHANGES]{RESET}  {:<22} {DIM}{branch} dirty={} ahead={} behind={}{RESET}",
+                        short_name(&p.name, 22),
+                        st.is_dirty,
+                        st.ahead,
+                        st.behind
+                    );
+                }
+            }
+            Err(e) => {
+                println!(
+                    "  {RED}[NO GIT]{RESET}   {:<22} {DIM}{e}{RESET}",
+                    short_name(&p.name, 22)
+                );
+            }
+        }
+    }
 }
