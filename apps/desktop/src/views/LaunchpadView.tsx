@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
-import { Cloud, FolderOpen, HardDrive, RefreshCw, ShieldAlert } from "lucide-react";
-import type { ProjectRecord } from "../lib/api";
+import { Cloud, FolderOpen, HardDrive, KeyRound, RefreshCw, ShieldAlert } from "lucide-react";
+import { api, type ProjectRecord } from "../lib/api";
 
 interface Props {
   projects: ProjectRecord[];
@@ -27,6 +27,9 @@ export function LaunchpadView({
 }: Props) {
   const [filter, setFilter] = useState<Filter>("all");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [wsKey, setWsKey] = useState("");
+  const [wsBusy, setWsBusy] = useState(false);
+  const [wsMsg, setWsMsg] = useState<string | null>(null);
 
   const counts = useMemo(() => {
     let local = 0;
@@ -70,6 +73,38 @@ export function LaunchpadView({
         <button className="btn" onClick={() => void onRefresh()}>
           <RefreshCw size={14} /> Refresh
         </button>
+      </div>
+
+      <div className="card" style={{ marginTop: 12, padding: 12, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        <KeyRound size={16} />
+        <input
+          type="password"
+          style={{ flex: 1, minWidth: 240 }}
+          placeholder="Paste 64-character Workspace Key to sync from private GitHub repo…"
+          value={wsKey}
+          onChange={(e) => setWsKey(e.target.value)}
+        />
+        <button
+          className="btn primary"
+          disabled={wsBusy || wsKey.trim().length !== 64}
+          onClick={async () => {
+            setWsBusy(true);
+            setWsMsg(null);
+            try {
+              const res = await api.workspaceKeyLogin(wsKey.trim());
+              setWsKey(""); // Clear secret from React state immediately.
+              setWsMsg(res);
+              await onRefresh();
+            } catch (e) {
+              setWsMsg(e instanceof Error ? e.message : String(e));
+            } finally {
+              setWsBusy(false);
+            }
+          }}
+        >
+          {wsBusy ? "Syncing…" : "Connect & Sync"}
+        </button>
+        {wsMsg && <span className="muted" style={{ width: "100%", fontSize: 12 }}>{wsMsg}</span>}
       </div>
 
       <div style={{ display: "flex", gap: 8, marginTop: 14, marginBottom: 14, flexWrap: "wrap" }}>

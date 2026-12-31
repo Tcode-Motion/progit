@@ -11,6 +11,7 @@ mod launcher;
 mod logging;
 mod projects;
 mod vault_cmds;
+mod workspace_key_cmds;
 
 use std::io::{self, IsTerminal, Write};
 use std::process::ExitCode as ProcessExitCode;
@@ -39,8 +40,8 @@ use progit_security::sha256_hex;
 use progit_storage::Database;
 
 use crate::cli::{
-    Cli, Commands, ConfigCommand, GitCommand, GithubCommand, IgnoredCommand, ProjectCommand,
-    SetupCommand, VaultCommand, WorkspaceCommand,
+    Cli, Commands, ConfigCommand, GitCommand, GithubCommand, IgnoredCommand, KeyCommand,
+    ProjectCommand, SetupCommand, VaultCommand, WorkspaceCommand,
 };
 use crate::doctor::{render_doctor_text, run_doctor};
 use crate::launcher::{
@@ -177,6 +178,13 @@ fn dispatch(cli: &Cli, paths: &AppPaths) -> Result<ExitCode> {
             cmd_bring_local(paths, &args.project, args.dest.as_deref(), cli.json)
         }
         Commands::Offload(args) => cmd_offload(paths, &args.project, args.yes, cli.json),
+        Commands::Key { command } => match command {
+            KeyCommand::Generate(args) => {
+                workspace_key_cmds::cmd_key_generate(paths, args.sync, cli.json)
+            }
+            KeyCommand::Sync => workspace_key_cmds::cmd_key_sync(paths, cli.json),
+            KeyCommand::Login => workspace_key_cmds::cmd_key_login(paths, cli.json),
+        },
     }
 }
 

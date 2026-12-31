@@ -804,7 +804,7 @@ pub fn run_interactive_launcher(paths: &AppPaths) -> Result<ExitCode> {
             "\n{CYAN}--------------------------------------------------------------------------------------------------{RESET}"
         );
         println!(
-            "  {GREEN}[#]{RESET} Bring Local  {GREEN}[B]{RESET} Backup/Push  {CYAN}[S]{RESET} Git Sync  {YELLOW}[D]{RESET} Offload  {CYAN}[E]{RESET} Edit  {YELLOW}[K]{RESET} Keys  {MAGENTA}[G]{RESET} GitHub  {CYAN}[I]{RESET} Import  {CYAN}[N]{RESET} Add  {MAGENTA}[P]{RESET} Main/Arch  {GREEN}[H]{RESET} Help  {DIM}[Q] Quit{RESET}"
+            "  {GREEN}[#]{RESET} Bring Local  {GREEN}[B]{RESET} Backup/Push  {CYAN}[S]{RESET} Git Sync  {YELLOW}[D]{RESET} Offload  {CYAN}[E]{RESET} Edit  {YELLOW}[K]{RESET} Keys  {CYAN}[W]{RESET} 64-Key  {MAGENTA}[G]{RESET} GitHub  {CYAN}[I]{RESET} Import  {CYAN}[N]{RESET} Add  {MAGENTA}[P]{RESET} Main/Arch  {GREEN}[H]{RESET} Help  {DIM}[Q] Quit{RESET}"
         );
         print!("\n{WHITE}{BOLD}Enter choice:{RESET} ");
         io::stdout().flush()?;
@@ -818,6 +818,8 @@ pub fn run_interactive_launcher(paths: &AppPaths) -> Result<ExitCode> {
 
         if c.eq_ignore_ascii_case("q") {
             break;
+        } else if c.eq_ignore_ascii_case("w") {
+            show_workspace_key_menu(paths);
         } else if c.eq_ignore_ascii_case("k") {
             show_security_keys_menu(paths, &ordered);
         } else if c.eq_ignore_ascii_case("b") {
@@ -1322,6 +1324,7 @@ fn show_colorful_help() {
     println!("  {GREEN}[#]{RESET}    Bring Local       Clone from GitHub + auto-restore encrypted .progit/ files");
     println!("  {GREEN}[B]{RESET}    Backup/Push       Enter repo # or 0 (private only; pushes to hidden {VAULT_GIT_REF})");
     println!("  {YELLOW}[K]{RESET}    Security & Keys   Vault locations, verify keys, rotate passphrase & safe re-init");
+    println!("  {CYAN}[W]{RESET}    64-Key Sync       Generate/sync/login with 64-char Workspace Key (no account!)");
     println!(
         "  {CYAN}[S]{RESET}    Git Sync Check    Enter repo # or 0 to inspect ALL local repos"
     );
@@ -2101,5 +2104,49 @@ fn show_security_keys_menu(paths: &AppPaths, ordered: &[ProjectRecord]) {
             }
             _ => {}
         }
+    }
+}
+
+fn show_workspace_key_menu(paths: &AppPaths) {
+    const RESET: &str = "\x1b[0m";
+    const BOLD: &str = "\x1b[1m";
+    const CYAN: &str = "\x1b[96m";
+    const GREEN: &str = "\x1b[92m";
+    const YELLOW: &str = "\x1b[93m";
+    const DIM: &str = "\x1b[90m";
+
+    print!("\x1b[2J\x1b[H");
+    println!(
+        "{CYAN}{BOLD}=================================================================================================={RESET}"
+    );
+    println!("  {BOLD}ZERO-ACCOUNT 64-CHARACTER WORKSPACE KEY (CROSS-DEVICE SYNC){RESET}");
+    println!(
+        "{CYAN}{BOLD}=================================================================================================={RESET}"
+    );
+    println!("  {DIM}Syncs your encrypted project list (workspace.pgw) to your PRIVATE `progit-workspace` repo.{RESET}");
+    println!("  {DIM}Zero email/password/account. Zero ProGit servers. Works in CLI, GUI & any new PC.{RESET}\n");
+    println!(
+        "  {GREEN}[1]{RESET} Generate new 64-char key & sync now\n  {CYAN}[2]{RESET} Sync workspace to GitHub (paste existing key)\n  {YELLOW}[3]{RESET} Login / pull workspace from GitHub (paste 64-char key)\n  {DIM}[B] Back{RESET}"
+    );
+    print!("\nEnter choice: ");
+    let _ = io::stdout().flush();
+    let mut choice = String::new();
+    if io::stdin().read_line(&mut choice).is_err() {
+        return;
+    }
+    match choice.trim().to_ascii_lowercase().as_str() {
+        "1" => {
+            let _ = crate::workspace_key_cmds::cmd_key_generate(paths, true, false);
+            pause_enter();
+        }
+        "2" => {
+            let _ = crate::workspace_key_cmds::cmd_key_sync(paths, false);
+            pause_enter();
+        }
+        "3" => {
+            let _ = crate::workspace_key_cmds::cmd_key_login(paths, false);
+            pause_enter();
+        }
+        _ => {}
     }
 }

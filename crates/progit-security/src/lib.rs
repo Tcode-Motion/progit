@@ -10,6 +10,13 @@
 //!
 //! No custom cryptography and no `unsafe` code.
 
+pub mod workspace_key;
+pub use workspace_key::{
+    decrypt_workspace_snapshot, encrypt_workspace_snapshot, generate_workspace_key,
+    validate_workspace_key, WorkspaceSnapshotContainer, WORKSPACE_KEY_LEN,
+    WORKSPACE_SNAPSHOT_VERSION,
+};
+
 use argon2::{Algorithm, Argon2, Params, Version};
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;

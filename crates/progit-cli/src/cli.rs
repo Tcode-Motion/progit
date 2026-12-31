@@ -126,6 +126,32 @@ pub enum Commands {
 
     /// Backup, verify, gate-check, and safely remove a local project (keeping its cloud entry).
     Offload(OffloadArgs),
+
+    /// Zero-account 64-character Workspace Key & encrypted cross-device sync (`progit-workspace`).
+    Key {
+        /// Key subcommand.
+        #[command(subcommand)]
+        command: KeyCommand,
+    },
+}
+
+/// Subcommands under `pgh key`.
+#[derive(Debug, Subcommand)]
+pub enum KeyCommand {
+    /// Generate a fresh 64-character copy-safe Workspace Key (384-bit CSPRNG).
+    Generate(KeyGenerateArgs),
+    /// Encrypt & upload your workspace snapshot (`workspace.pgw`) to private `progit-workspace`.
+    Sync,
+    /// Paste your 64-char key on any PC (same `gh` account) to restore your full workspace.
+    Login,
+}
+
+/// Arguments for `pgh key generate`.
+#[derive(Debug, Args)]
+pub struct KeyGenerateArgs {
+    /// Immediately encrypt & push your workspace to private `progit-workspace` after generating.
+    #[arg(long)]
+    pub sync: bool,
 }
 
 /// Subcommands under `pgh workspace`.
