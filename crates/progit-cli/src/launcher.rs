@@ -853,6 +853,35 @@ fn edit_project_interactive(paths: &AppPaths, proj: &ProjectRecord) -> Result<()
     println!("{DIM}(Press Enter to keep the current value){RESET}\n");
 
     let new_name = prompt_with_default("Project name", &proj.name)?;
+    if new_name != proj.name {
+        if let Some(existing) = db.find_project(&new_name)? {
+            if existing.id != proj.id {
+                println!(
+                    "  {YELLOW}[DUPLICATE]{RESET} '{}' is already registered ({} - {}).",
+                    existing.name,
+                    existing.location_state.as_str().to_ascii_uppercase(),
+                    display_path(Path::new(&existing.local_path))
+                );
+                print!(
+                    "  Remove this duplicate entry '{}' from ProGit (local files untouched)? [y/N]: ",
+                    proj.name
+                );
+                io::stdout().flush()?;
+                let mut ans = String::new();
+                io::stdin().read_line(&mut ans)?;
+                if matches!(ans.trim().to_ascii_lowercase().as_str(), "y" | "yes") {
+                    db.remove_project(&proj.id)?;
+                    println!(
+                        "{GREEN}{BOLD}[REMOVED]{RESET} Duplicate entry '{}' unregistered.",
+                        proj.name
+                    );
+                } else {
+                    println!("Cancelled - nothing changed.");
+                }
+                return Ok(());
+            }
+        }
+    }
     let new_app = prompt_with_default("App display name", proj.app_name.as_deref().unwrap_or(""))?;
     let new_desc = prompt_with_default("Description", proj.description.as_deref().unwrap_or(""))?;
     let new_url_raw = prompt_with_default(
