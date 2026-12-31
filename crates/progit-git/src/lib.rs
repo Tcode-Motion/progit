@@ -6,11 +6,13 @@
 
 pub mod ops;
 pub mod repo;
+pub mod vault_ref;
 
 pub use ops::{parse_changed_files, BranchInfo, ChangedFile, CommitSummary};
 pub use repo::{
     parse_git_remotes, parse_ignored_entries, parse_porcelain_v2_status, GitRemote, RepoStatus,
 };
+pub use vault_ref::VAULT_GIT_REF;
 
 use std::path::PathBuf;
 

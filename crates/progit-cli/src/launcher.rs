@@ -19,7 +19,7 @@ use progit_config::{load_or_default, save_atomic, Config};
 use progit_core::platform::run_command;
 use progit_core::time::utc_now_rfc3339;
 use progit_core::{AppPaths, ExitCode};
-use progit_git::GitCli;
+use progit_git::{GitCli, VAULT_GIT_REF};
 use progit_github::{api::parse_github_repo_slug, GhCli, GhHealthState};
 use progit_restore::restore_backup;
 use progit_storage::{Database, LocationState, NewProject, ProjectGroup, ProjectRecord};
@@ -371,6 +371,10 @@ pub fn cmd_bring_local(
     let vault = Vault::at_project(&canon);
     let mut restored_files = 0usize;
     let mut vault_found = false;
+    // Try fetching hidden vault ref `refs/progit/vault` if no local `.progit/` exists yet.
+    if !vault.header_path().exists() {
+        let _ = git.fetch_vault_ref(&canon, "origin", VAULT_GIT_REF);
+    }
     if vault.header_path().exists() {
         vault_found = true;
         let ids = vault.list_manifests();
@@ -800,7 +804,7 @@ pub fn run_interactive_launcher(paths: &AppPaths) -> Result<ExitCode> {
             "\n{CYAN}--------------------------------------------------------------------------------------------------{RESET}"
         );
         println!(
-            "  {GREEN}[#]{RESET} Bring Local  {GREEN}[B]{RESET} Backup Check/Sync  {CYAN}[S]{RESET} Git Sync  {YELLOW}[D]{RESET} Offload  {CYAN}[E]{RESET} Edit  {MAGENTA}[G]{RESET} GitHub  {CYAN}[I]{RESET} Import  {CYAN}[N]{RESET} Add  {MAGENTA}[P]{RESET} Main/Arch  {GREEN}[H]{RESET} Help  {DIM}[Q] Quit{RESET}"
+            "  {GREEN}[#]{RESET} Bring Local  {GREEN}[B]{RESET} Backup/Push  {CYAN}[S]{RESET} Git Sync  {YELLOW}[D]{RESET} Offload  {CYAN}[E]{RESET} Edit  {YELLOW}[K]{RESET} Keys  {MAGENTA}[G]{RESET} GitHub  {CYAN}[I]{RESET} Import  {CYAN}[N]{RESET} Add  {MAGENTA}[P]{RESET} Main/Arch  {GREEN}[H]{RESET} Help  {DIM}[Q] Quit{RESET}"
         );
         print!("\n{WHITE}{BOLD}Enter choice:{RESET} ");
         io::stdout().flush()?;
@@ -814,6 +818,8 @@ pub fn run_interactive_launcher(paths: &AppPaths) -> Result<ExitCode> {
 
         if c.eq_ignore_ascii_case("q") {
             break;
+        } else if c.eq_ignore_ascii_case("k") {
+            show_security_keys_menu(paths, &ordered);
         } else if c.eq_ignore_ascii_case("b") {
             run_backup_check_interactive(paths, &ordered);
             pause_enter();
@@ -1286,8 +1292,11 @@ fn show_colorful_help() {
 
     println!("\n{GREEN}{BOLD}LAUNCHER SHORTCUT KEYS{RESET}");
     println!("  {GREEN}[#]{RESET}    Bring Local       Clone from GitHub + auto-restore encrypted .progit/ files");
-    println!("  {GREEN}[B]{RESET}    Backup Check/Sync Enter # for one repo or 0 to check & backup ALL local repos");
-    println!("  {CYAN}[S]{RESET}    Git Sync Check    Enter # for one repo or 0 to inspect ALL local repos");
+    println!("  {GREEN}[B]{RESET}    Backup/Push       Enter repo # or 0 (private only; pushes to hidden {VAULT_GIT_REF})");
+    println!("  {YELLOW}[K]{RESET}    Security & Keys   Vault locations, verify keys, rotate passphrase & safe re-init");
+    println!(
+        "  {CYAN}[S]{RESET}    Git Sync Check    Enter repo # or 0 to inspect ALL local repos"
+    );
     println!("  {YELLOW}[D]{RESET}    Offload           Backup + verify + deletion gate + remove local copy");
     println!("  {CYAN}[E]{RESET}    Edit Project      Edit name, app name, description, visibility & verified GitHub URL");
     println!("  {MAGENTA}[G]{RESET}    GitHub Account    View `gh` status, login, logout & run `pgh doctor`");
@@ -1390,14 +1399,32 @@ fn run_backup_check_interactive(paths: &AppPaths, ordered: &[ProjectRecord]) {
     let mut warn_count = 0usize;
     let mut cached_pass: Option<SecretString> = None;
 
-    println!(
-        "\n{CYAN}{BOLD}=== Checking {} project(s) ==={RESET}",
-        targets.len()
-    );
-    for p in targets {
+    let total_targets = targets.len();
+    println!("\n{CYAN}{BOLD}=== Checking {total_targets} project(s) (hidden ref: {VAULT_GIT_REF}) ==={RESET}");
+    for (step, p) in targets.iter().enumerate() {
+        let proj_num = ordered
+            .iter()
+            .position(|x| x.id == p.id)
+            .map(|i| i + 1)
+            .unwrap_or(step + 1);
         let dir = Path::new(&p.local_path);
         if !dir.is_dir() {
-            // Cloud-only repo: check GitHub API (read-only, no clone needed) for `.progit/`!
+            // Cloud-only repo: check hidden `refs/progit/vault` first, then legacy `.progit/` on default branch.
+            let has_hidden = p
+                .remote_url
+                .as_deref()
+                .map(|u| git.remote_has_vault_ref(u, VAULT_GIT_REF))
+                .unwrap_or(false);
+            if has_hidden {
+                let _ = db.record_project_backup(&p.id, &utc_now_rfc3339());
+                ok_count += 1;
+                println!(
+                    "  {DIM}[{:>2}/{total_targets}]{RESET} {GREEN}{BOLD}[REF:OK]{RESET}   {:<22} {DIM}hidden {VAULT_GIT_REF} found on GitHub{RESET}",
+                    step + 1,
+                    short_name(&p.name, 22)
+                );
+                continue;
+            }
             let slug = p
                 .remote_url
                 .as_deref()
@@ -1412,14 +1439,16 @@ fn run_backup_check_interactive(paths: &AppPaths, ordered: &[ProjectRecord]) {
                             let _ = db.record_project_backup(&p.id, &utc_now_rfc3339());
                             ok_count += 1;
                             println!(
-                                "  {GREEN}{BOLD}[GH:OK]{RESET}    {:<22} {DIM}.progit/ found on GitHub ({slug}){RESET}",
+                                "  {DIM}[{:>2}/{total_targets}]{RESET} {GREEN}{BOLD}[GH:OK]{RESET}    {:<22} {DIM}.progit/ found on GitHub ({slug}){RESET}",
+                                step + 1,
                                 short_name(&p.name, 22)
                             );
                         }
                         _ => {
                             missing_vault += 1;
                             println!(
-                                "  {RED}[GH:NO BK]{RESET} {:<22} {DIM}no .progit/ on GitHub - press [#] to clone & init{RESET}",
+                                "  {DIM}[{:>2}/{total_targets}]{RESET} {RED}[NO BK]{RESET}    {:<22} {DIM}not backed up - press [{proj_num}] to clone & init{RESET}",
+                                step + 1,
                                 short_name(&p.name, 22)
                             );
                         }
@@ -1428,7 +1457,8 @@ fn run_backup_check_interactive(paths: &AppPaths, ordered: &[ProjectRecord]) {
                 _ => {
                     warn_count += 1;
                     println!(
-                        "  {YELLOW}[CLOUD]{RESET}    {:<22} {DIM}gh unavailable or no GitHub URL{RESET}",
+                        "  {DIM}[{:>2}/{total_targets}]{RESET} {YELLOW}[CLOUD]{RESET}    {:<22} {DIM}gh unavailable or no GitHub URL{RESET}",
+                        step + 1,
                         short_name(&p.name, 22)
                     );
                 }
@@ -1592,20 +1622,15 @@ fn run_backup_check_interactive(paths: &AppPaths, ordered: &[ProjectRecord]) {
                     let vr = verify_backup(&vault, &vk, &b.backup_id);
                     if vr.ok {
                         let _ = db.record_project_backup(&p.id, &utc_now_rfc3339());
-                        // Stage, commit, and push ONLY `.progit/` (never force-push!).
-                        let dir_s = dir.to_string_lossy();
-                        let _ = git.run(&["-C", &dir_s, "add", ".progit"]);
-                        let commit_out = git.run(&[
-                            "-C",
-                            &dir_s,
-                            "commit",
-                            "-m",
-                            "chore(progit): update encrypted .progit/ backup",
-                        ]);
-                        let push_out = git.run(&["-C", &dir_s, "push"]);
-                        let push_note = match (&commit_out, &push_out) {
-                            (_, Ok(po)) if po.success() => "encrypted, verified & pushed",
-                            _ => "encrypted & verified (push pending/check remote)",
+                        // Push ONLY `.progit/` onto hidden ref `refs/progit/vault` (keeps `main` clean!).
+                        let push_note = match git.push_vault_ref(
+                            dir,
+                            "origin",
+                            VAULT_GIT_REF,
+                            "chore(progit): update encrypted .progit/ vault",
+                        ) {
+                            Ok(_) => format!("encrypted, verified & pushed to {VAULT_GIT_REF}"),
+                            Err(e) => format!("encrypted & verified (push pending: {e})"),
                         };
                         ok_count += 1;
                         println!(
@@ -1736,6 +1761,188 @@ fn run_git_sync_interactive(paths: &AppPaths, ordered: &[ProjectRecord]) {
                     short_name(&p.name, 22)
                 );
             }
+        }
+    }
+}
+
+fn show_security_keys_menu(paths: &AppPaths, ordered: &[ProjectRecord]) {
+    const RESET: &str = "\x1b[0m";
+    const BOLD: &str = "\x1b[1m";
+    const CYAN: &str = "\x1b[96m";
+    const GREEN: &str = "\x1b[92m";
+    const YELLOW: &str = "\x1b[93m";
+    const RED: &str = "\x1b[91m";
+    const DIM: &str = "\x1b[90m";
+
+    loop {
+        print!("\x1b[2J\x1b[H");
+        println!(
+            "{YELLOW}{BOLD}=================================================================================================={RESET}"
+        );
+        println!("  {BOLD}SECURITY, VAULTS & RECOVERY KEYS{RESET}");
+        println!(
+            "{YELLOW}{BOLD}=================================================================================================={RESET}"
+        );
+        println!(
+            "  Cipher: {GREEN}XChaCha20-Poly1305 (192-bit nonce) + Argon2id + 24-word BIP-39 recovery{RESET}"
+        );
+        println!(
+            "  Remote: {CYAN}{VAULT_GIT_REF}{RESET} {DIM}(hidden from main branch & GitHub Branches tab){RESET}"
+        );
+        println!("  Config: {DIM}{}{RESET}", display_path(&paths.config_file));
+        println!(
+            "  DB:     {DIM}{}{RESET}",
+            display_path(&paths.database_file)
+        );
+        println!("\n  {BOLD}Local Repositories & Vault Status:{RESET}");
+        for (i, p) in ordered.iter().enumerate() {
+            let d = Path::new(&p.local_path);
+            if !d.is_dir() {
+                continue;
+            }
+            let (bk_col, bk_tag) = local_backup_badge(p);
+            let last = p.last_backup_at.as_deref().unwrap_or("never");
+            println!(
+                "   {i_num:>2}. {bk_col}{bk_tag}{RESET} {:<20} {DIM}{} (last: {last}){RESET}",
+                short_name(&p.name, 20),
+                display_path(&d.join(".progit")),
+                i_num = i + 1
+            );
+        }
+
+        println!(
+            "\n  {DIM}Note: Passphrases and 24-word recovery phrases are NEVER written to disk or DB.{RESET}"
+        );
+        println!(
+            "{YELLOW}--------------------------------------------------------------------------------------------------{RESET}"
+        );
+        println!(
+            "  {GREEN}[1]{RESET} Verify Passphrase & Backup   {CYAN}[2]{RESET} Verify Recovery Phrase   {YELLOW}[3]{RESET} Rotate Passphrase   {RED}[4]{RESET} Re-init Vault   {DIM}[B] Back{RESET}"
+        );
+        print!("\nEnter choice: ");
+        let _ = io::stdout().flush();
+
+        let mut choice = String::new();
+        if io::stdin().read_line(&mut choice).is_err() {
+            break;
+        }
+        match choice.trim().to_ascii_lowercase().as_str() {
+            "b" | "q" => break,
+            "1" | "2" | "3" | "4" => {
+                let mode = choice.trim().to_string();
+                print!("Enter local project # from the list above: ");
+                let _ = io::stdout().flush();
+                let mut num_s = String::new();
+                if io::stdin().read_line(&mut num_s).is_err() {
+                    continue;
+                }
+                let Some(proj) = num_s
+                    .trim()
+                    .parse::<usize>()
+                    .ok()
+                    .and_then(|n| ordered.get(n.saturating_sub(1)))
+                else {
+                    println!("{YELLOW}Invalid project number.{RESET}");
+                    pause_enter();
+                    continue;
+                };
+                let dir = Path::new(&proj.local_path);
+                if !dir.is_dir() {
+                    println!("{YELLOW}'{}' is not local on disk.{RESET}", proj.name);
+                    pause_enter();
+                    continue;
+                }
+                let vault = Vault::at_project(dir);
+                match mode.as_str() {
+                    "1" => {
+                        if let Ok(pass) =
+                            read_secret_prompt("PROGIT_VAULT_PASSPHRASE", "Enter vault passphrase")
+                        {
+                            match vault.unlock_with_passphrase(&pass) {
+                                Ok((_, vk)) => {
+                                    if let Some(last) = vault.list_manifests().last() {
+                                        let vr = verify_backup(&vault, &vk, last);
+                                        if vr.ok {
+                                            println!("{GREEN}[OK]{RESET} Passphrase valid & backup verified ({} files, {} chunks).", vr.files_checked, vr.chunks_checked);
+                                        } else {
+                                            println!("{RED}[FAIL]{RESET} {}", vr.errors.join("; "));
+                                        }
+                                    } else {
+                                        println!("{GREEN}[OK]{RESET} Passphrase valid (no backup manifests yet).");
+                                    }
+                                }
+                                Err(e) => println!("{RED}[INVALID]{RESET} {e}"),
+                            }
+                        }
+                    }
+                    "2" => {
+                        if let Ok(phrase) = read_secret_prompt(
+                            "PROGIT_RECOVERY_PHRASE",
+                            "Enter 24-word recovery phrase",
+                        ) {
+                            use secrecy::ExposeSecret;
+                            match vault.unlock_with_recovery(phrase.expose_secret()) {
+                                Ok(_) => println!("{GREEN}[OK]{RESET} Recovery phrase successfully unlocked '{}'.", proj.name),
+                                Err(e) => println!("{RED}[INVALID]{RESET} {e}"),
+                            }
+                        }
+                    }
+                    "3" => {
+                        let cur =
+                            read_secret_prompt("PROGIT_VAULT_PASSPHRASE", "Current passphrase");
+                        let next = read_secret_prompt(
+                            "PROGIT_NEW_PASSPHRASE",
+                            "New passphrase (min 8 chars)",
+                        );
+                        if let (Ok(c), Ok(n)) = (cur, next) {
+                            use secrecy::ExposeSecret;
+                            if n.expose_secret().chars().count() < 8 {
+                                println!(
+                                    "{RED}New passphrase must be at least 8 characters.{RESET}"
+                                );
+                            } else {
+                                match vault.rotate_passphrase(&c, &n, None) {
+                                    Ok(_) => println!("{GREEN}[OK]{RESET} Passphrase rotated (recovery phrase unchanged)."),
+                                    Err(e) => println!("{RED}[FAIL]{RESET} {e}"),
+                                }
+                            }
+                        }
+                    }
+                    "4" => {
+                        let vdir = dir.join(".progit");
+                        print!(
+                            "{RED}{BOLD}Re-initialize vault at {}?{RESET} Existing local .progit/ will be replaced. Type {BOLD}yes{RESET}: ",
+                            display_path(&vdir)
+                        );
+                        let _ = io::stdout().flush();
+                        let mut confirm = String::new();
+                        let _ = io::stdin().read_line(&mut confirm);
+                        if !confirm.trim().eq_ignore_ascii_case("yes") {
+                            println!("Cancelled.");
+                        } else if let Ok(pass) = read_secret_prompt(
+                            "PROGIT_VAULT_PASSPHRASE",
+                            "New strong passphrase (min 8 chars)",
+                        ) {
+                            use secrecy::ExposeSecret;
+                            if pass.expose_secret().chars().count() < 8 {
+                                println!("{RED}Passphrase must be at least 8 characters.{RESET}");
+                            } else {
+                                let _ = std::fs::remove_dir_all(&vdir);
+                                match vault.init(&pass, None) {
+                                    Ok((_, rec)) => println!(
+                                        "{GREEN}[OK]{RESET} Vault re-initialized.\n{YELLOW}{BOLD}SAVE THIS 24-WORD RECOVERY PHRASE OFFLINE (shown once):{RESET}\n{CYAN}{}{RESET}",
+                                        rec.expose_secret()
+                                    ),
+                                    Err(e) => println!("{RED}[FAIL]{RESET} {e}"),
+                                }
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+                pause_enter();
+            }
+            _ => {}
         }
     }
 }

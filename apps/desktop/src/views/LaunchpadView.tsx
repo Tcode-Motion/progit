@@ -12,6 +12,12 @@ interface Props {
 
 type Filter = "all" | "local" | "cloud" | "archived";
 
+function parentFolder(localPath: string): string {
+  const cleaned = localPath.replace(/^\\\\\?\\/, "");
+  const idx = Math.max(cleaned.lastIndexOf("\\"), cleaned.lastIndexOf("/"));
+  return idx > 0 ? cleaned.slice(0, idx) : "Other";
+}
+
 export function LaunchpadView({
   projects,
   onRefresh,
@@ -34,14 +40,22 @@ export function LaunchpadView({
     return { all: projects.length, local, cloud, archived };
   }, [projects]);
 
-  const visible = useMemo(() => {
-    return projects.filter((p) => {
+  const grouped = useMemo(() => {
+    const visible = projects.filter((p) => {
       const isCloud = p.location_state === "cloud" || p.status === "archived";
       if (filter === "local") return !isCloud;
       if (filter === "cloud") return isCloud;
       if (filter === "archived") return p.project_group === "archived";
       return true;
     });
+    const map = new Map<string, ProjectRecord[]>();
+    for (const p of visible) {
+      const folder = parentFolder(p.local_path);
+      const list = map.get(folder) ?? [];
+      list.push(p);
+      map.set(folder, list);
+    }
+    return Array.from(map.entries()).sort(([a], [b]) => a.localeCompare(b));
   }, [projects, filter]);
 
   return (
@@ -50,7 +64,7 @@ export function LaunchpadView({
         <div>
           <h2 style={{ margin: 0 }}>Workspace Launchpad</h2>
           <p className="muted" style={{ margin: "4px 0 0" }}>
-            One screen for all your local and cloud projects — no terminal needed.
+            Grouped by folder with live backup status — encrypted vaults push to hidden <code>refs/progit/vault</code>.
           </p>
         </div>
         <button className="btn" onClick={() => void onRefresh()}>
@@ -77,7 +91,7 @@ export function LaunchpadView({
         ))}
       </div>
 
-      {visible.length === 0 ? (
+      {grouped.length === 0 ? (
         <div className="card" style={{ padding: 20 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
             <ShieldAlert size={16} />
@@ -89,73 +103,84 @@ export function LaunchpadView({
           </p>
         </div>
       ) : (
-        <div style={{ display: "grid", gap: 8 }}>
-          {visible.map((p) => {
-            const isCloud = p.location_state === "cloud" || p.status === "archived";
-            const vis = (p.visibility ?? "private").toUpperCase();
-            return (
-              <div
-                key={p.id}
-                className="card"
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  gap: 12,
-                  flexWrap: "wrap",
-                  padding: "12px 14px",
-                }}
-              >
-                <div style={{ minWidth: 220, flex: 1 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                    <span className={isCloud ? "badge warn" : "badge ok"} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                      {isCloud ? <Cloud size={12} /> : <HardDrive size={12} />}
-                      {isCloud ? "CLOUD" : "LOCAL"}
-                    </span>
-                    <span className="badge">{vis}</span>
-                    <strong>{p.app_name || p.name}</strong>
-                    {p.app_name && p.app_name !== p.name && (
-                      <span className="muted" style={{ fontSize: 12 }}>({p.name})</span>
-                    )}
-                  </div>
-                  <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
-                    {p.description || p.local_path}
-                  </div>
-                </div>
-
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                  {isCloud ? (
-                    <button
-                      className="btn primary"
-                      disabled={busyId === p.id || !p.remote_url}
-                      onClick={async () => {
-                        setBusyId(p.id);
-                        try {
-                          await onCloneCloud(p);
-                        } finally {
-                          setBusyId(null);
-                        }
-                      }}
-                    >
-                      {busyId === p.id ? "Cloning..." : "Clone & Register"}
-                    </button>
-                  ) : (
-                    <>
-                      <button className="btn" onClick={() => void onOpenFolder(p.local_path)}>
-                        <FolderOpen size={14} /> Open
-                      </button>
-                      <button className="btn" onClick={() => onSelectProject(p, "sync")}>
-                        Sync
-                      </button>
-                      <button className="btn primary" onClick={() => onSelectProject(p, "backups")}>
-                        Backup / Offload
-                      </button>
-                    </>
-                  )}
-                </div>
+        <div style={{ display: "grid", gap: 18 }}>
+          {grouped.map(([folder, items]) => (
+            <div key={folder} style={{ display: "grid", gap: 8 }}>
+              <div className="muted" style={{ fontSize: 12, fontWeight: 600 }}>
+                FOLDER: {folder} ({items.length})
               </div>
-            );
-          })}
+              {items.map((p) => {
+                const isCloud = p.location_state === "cloud" || p.status === "archived";
+                const vis = (p.visibility ?? "private").toUpperCase();
+                const hasBackup = Boolean(p.last_backup_at);
+                return (
+                  <div
+                    key={p.id}
+                    className="card"
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: 12,
+                      flexWrap: "wrap",
+                      padding: "12px 14px",
+                    }}
+                  >
+                    <div style={{ minWidth: 220, flex: 1 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                        <span className={isCloud ? "badge warn" : "badge ok"} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                          {isCloud ? <Cloud size={12} /> : <HardDrive size={12} />}
+                          {isCloud ? "CLOUD" : "LOCAL"}
+                        </span>
+                        <span className={hasBackup ? "badge ok" : "badge err"}>
+                          {hasBackup ? "BK:OK" : "NO BK"}
+                        </span>
+                        <span className="badge">{vis}</span>
+                        <strong>{p.app_name || p.name}</strong>
+                        {p.app_name && p.app_name !== p.name && (
+                          <span className="muted" style={{ fontSize: 12 }}>({p.name})</span>
+                        )}
+                      </div>
+                      <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
+                        {p.description || p.local_path}
+                      </div>
+                    </div>
+
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                      {isCloud ? (
+                        <button
+                          className="btn primary"
+                          disabled={busyId === p.id || !p.remote_url}
+                          onClick={async () => {
+                            setBusyId(p.id);
+                            try {
+                              await onCloneCloud(p);
+                            } finally {
+                              setBusyId(null);
+                            }
+                          }}
+                        >
+                          {busyId === p.id ? "Cloning..." : "Clone & Register"}
+                        </button>
+                      ) : (
+                        <>
+                          <button className="btn" onClick={() => void onOpenFolder(p.local_path)}>
+                            <FolderOpen size={14} /> Open
+                          </button>
+                          <button className="btn" onClick={() => onSelectProject(p, "sync")}>
+                            Sync
+                          </button>
+                          <button className="btn primary" onClick={() => onSelectProject(p, "backups")}>
+                            Backup / Offload
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ))}
         </div>
       )}
     </div>
