@@ -30,7 +30,7 @@ const NAV_ITEMS: { id: Section; label: string; icon: typeof LayoutDashboard }[] 
 
 export default function App() {
   const tauri = isTauriRuntime();
-  const [section, setSection] = useState<Section>("overview");
+  const [section, setSection] = useState<Section>("launchpad");
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [collapsed, setCollapsed] = useState(false);
   const [search, setSearch] = useState("");
@@ -104,11 +104,14 @@ export default function App() {
       } else {
         setTheme(window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
       }
-      if (list.length > 0 && !activeProjectId) setActiveProjectId(list[0].id);
+      if (list.length > 0) {
+        const preferred = list.find((p) => p.location_state !== "cloud" && p.status !== "archived") ?? list[0];
+        setActiveProjectId((cur) => cur || preferred.id);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
-  }, [tauri, activeProjectId]);
+  }, [tauri]);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
@@ -266,7 +269,7 @@ export default function App() {
 
           {section === "launchpad" && (
             <LaunchpadView
-              projects={projects}
+              projects={filteredProjects}
               onRefresh={refreshAll}
               onSelectProject={(p, target) => {
                 setActiveProjectId(p.id);
