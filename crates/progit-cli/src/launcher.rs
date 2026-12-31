@@ -1339,6 +1339,7 @@ fn show_colorful_help() {
 
     println!("\n{CYAN}{BOLD}WORKSPACE & PROJECTS{RESET}");
     println!("  {CYAN}pgh{RESET}                            Open this interactive menu");
+    println!("  {CYAN}pgh gui{RESET}                        Launch the ProGit Desktop GUI window");
     println!("  {CYAN}pgh import-registry <file>{RESET}     Import projects_registry.json (handles UTF-8 BOM)");
     println!("  {CYAN}pgh workspace scan{RESET}             Detect new unregistered folders");
     println!(

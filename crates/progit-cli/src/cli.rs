@@ -111,6 +111,9 @@ pub enum Commands {
     /// Open the simple interactive numbered workspace menu (same as running `pgh` with no args).
     Launcher,
 
+    /// Launch the ProGit Desktop GUI window.
+    Gui,
+
     /// Manage watched workspace folders and discover unregistered projects.
     Workspace {
         /// Workspace subcommand.
