@@ -943,6 +943,34 @@ fn pause_enter() {
     let _ = io::stdin().read_line(&mut String::new());
 }
 
+fn prompt_or_autogenerate_batch_passphrase() -> Result<SecretString> {
+    if let Ok(val) = std::env::var("PROGIT_VAULT_PASSPHRASE") {
+        if val.trim().chars().count() >= 8 {
+            return Ok(SecretString::from(val));
+        }
+    }
+    print!(
+        "Vault passphrase for batch (min 8 chars, or \x1b[92mEnter\x1b[0m to auto-generate strong random key): "
+    );
+    io::stdout().flush()?;
+    let mut input = String::new();
+    io::stdin().read_line(&mut input)?;
+    let trimmed = input.trim_end_matches(&['\r', '\n'][..]).to_string();
+    if trimmed.is_empty() {
+        let generated = progit_security::generate_recovery_phrase();
+        use secrecy::ExposeSecret;
+        println!(
+            "\n  \x1b[93m\x1b[1m[AUTO-GENERATED MASTER PASSPHRASE — SAVE THIS OFFLINE NOW]\x1b[0m\n  \x1b[96m{}\x1b[0m\n  \x1b[90m(Used in memory for this batch only — never saved to disk.)\x1b[0m\n",
+            generated.expose_secret()
+        );
+        return Ok(generated);
+    }
+    if trimmed.chars().count() < 8 {
+        bail!("passphrase must be at least 8 characters (or press Enter to auto-generate)");
+    }
+    Ok(SecretString::from(trimmed))
+}
+
 fn prompt_with_default(label: &str, current: &str) -> Result<String> {
     if current.is_empty() {
         print!("  \x1b[97m{label}\x1b[0m: ");
@@ -1473,24 +1501,16 @@ fn run_backup_check_interactive(paths: &AppPaths, ordered: &[ProjectRecord]) {
                         continue;
                     };
 
-                    // Ensure we have a valid passphrase (asked ONCE for the whole batch).
+                    // Ensure we have a valid passphrase (asked ONCE; Enter auto-generates strong 24-word key).
                     let pass = match cached_pass {
                         Some(ref s) => s.clone(),
-                        None => match read_secret_prompt(
-                            "PROGIT_VAULT_PASSPHRASE",
-                            "Vault passphrase for batch auto-backup (min 8 chars, reused for all)",
-                        ) {
+                        None => match prompt_or_autogenerate_batch_passphrase() {
                             Ok(s) => {
-                                use secrecy::ExposeSecret;
-                                if s.expose_secret().chars().count() < 8 {
-                                    println!("{RED}Passphrase must be at least 8 characters. Stopping batch.{RESET}");
-                                    return;
-                                }
                                 cached_pass = Some(s.clone());
                                 s
                             }
-                            Err(_) => {
-                                println!("{YELLOW}Cancelled — no passphrase provided.{RESET}");
+                            Err(e) => {
+                                println!("{RED}{e}. Stopping batch.{RESET}");
                                 return;
                             }
                         },
