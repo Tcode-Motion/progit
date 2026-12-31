@@ -484,6 +484,7 @@ async fn project_add(app: AppHandle, path: String, name: Option<String>) -> Resu
             local_path: canon.display().to_string(),
             remote_url: st.primary_remote_url().map(str::to_string),
             default_branch: st.branch,
+            ..NewProject::default()
         }).map_err(err_str)?;
         record_op(&db, Some(&rec.id), "project_add", "success", &format!("Registered {}", rec.name));
         emit_op(&app, "project_add", "done", &format!("Registered {}", rec.name));
@@ -739,6 +740,7 @@ async fn git_clone_and_register(app: AppHandle, repo_url: String, destination: S
             local_path: canon.display().to_string(),
             remote_url: st.primary_remote_url().map(str::to_string),
             default_branch: st.branch,
+            ..NewProject::default()
         }).map_err(err_str)?;
         record_op(&db, Some(&rec.id), "git_clone", "success", &format!("Cloned & registered {}", rec.name));
         emit_op(&app, "clone", "done", &format!("Cloned {}", rec.name));

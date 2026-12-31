@@ -9,4 +9,4 @@ pub mod projects;
 pub use activity::ActivityRecord;
 pub use db::{inspect_file, Database, DatabaseInspection, IntegrityReport};
 pub use migrations::CURRENT_SCHEMA_VERSION;
-pub use projects::{NewProject, ProjectRecord, ProjectStatus};
+pub use projects::{LocationState, NewProject, ProjectGroup, ProjectRecord, ProjectStatus};

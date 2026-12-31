@@ -57,7 +57,7 @@ fn init_config_path_and_config_show_work() {
     let init_json: serde_json::Value =
         serde_json::from_slice(&init.stdout).expect("valid init json");
     assert_eq!(init_json["config_status"], "created");
-    assert_eq!(init_json["schema_version"], 3);
+    assert_eq!(init_json["schema_version"], 4);
 
     // second init is idempotent.
     let init2 = pgh_cmd(&dir)
@@ -499,4 +499,74 @@ fn full_cli_vault_backup_verify_delete_and_recovery_restore() {
     );
     let restored = std::fs::read_to_string(repo_dir.join(".env")).expect("read restored .env");
     assert_eq!(restored, "TOP_SECRET=pgh-roundtrip-ok\n");
+}
+
+#[test]
+fn import_registry_workspace_scan_and_piped_no_args_help() {
+    let dir = TempDir::new().expect("tempdir");
+    let ws = dir.path().join("workspace");
+    std::fs::create_dir_all(ws.join("local-app")).expect("mkdir local-app");
+    std::fs::create_dir_all(ws.join("unregistered-app")).expect("mkdir unregistered-app");
+
+    let reg_file = ws.join("projects_registry.json");
+    std::fs::write(
+        &reg_file,
+        r#"{
+            "Main": [
+                { "Folder": "local-app", "App": "Local App", "Desc": "On disk", "Vis": "PRIVATE", "Url": "https://github.com/example/local-app.git" },
+                { "Folder": "cloud-app", "App": "Cloud App", "Desc": "Not cloned", "Vis": "PUBLIC", "Url": "https://github.com/example/cloud-app.git" }
+            ],
+            "Extra": [
+                { "Folder": "old-mirror", "App": "Old Mirror", "Desc": "Archived", "Vis": "UPSTREAM", "Url": "https://github.com/example/old-mirror.git" }
+            ]
+        }"#,
+    )
+    .expect("write registry");
+
+    let imp = pgh_cmd(&dir)
+        .args(["import-registry"])
+        .arg(&reg_file)
+        .arg("--json")
+        .output()
+        .expect("import-registry");
+    assert!(
+        imp.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&imp.stderr)
+    );
+    let imp_val: serde_json::Value = serde_json::from_slice(&imp.stdout).expect("imp json");
+    assert_eq!(imp_val["inserted"], 3);
+    assert_eq!(imp_val["local_count"], 1);
+    assert_eq!(imp_val["cloud_count"], 2);
+
+    // Re-import is idempotent (0 inserted, 3 updated).
+    let imp2 = pgh_cmd(&dir)
+        .args(["import-registry"])
+        .arg(&reg_file)
+        .arg("--json")
+        .output()
+        .expect("re-import");
+    assert!(imp2.status.success());
+    let imp2_val: serde_json::Value = serde_json::from_slice(&imp2.stdout).expect("imp2 json");
+    assert_eq!(imp2_val["inserted"], 0);
+    assert_eq!(imp2_val["updated"], 3);
+
+    // Workspace scan detects unregistered-app and ignores registered ones.
+    let scan = pgh_cmd(&dir)
+        .args(["workspace", "scan", "--json"])
+        .output()
+        .expect("workspace scan");
+    assert!(scan.status.success());
+    let scan_val: serde_json::Value = serde_json::from_slice(&scan.stdout).expect("scan json");
+    let list = scan_val[0]["unregistered"]
+        .as_array()
+        .expect("unregistered array");
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0], "unregistered-app");
+
+    // Running `pgh` with piped stdin (non-TTY) prints help and exits 0 without hanging.
+    let no_args = pgh_cmd(&dir).output().expect("pgh no args");
+    assert!(no_args.status.success());
+    let help = String::from_utf8_lossy(&no_args.stdout);
+    assert!(help.contains("Usage: pgh"));
 }

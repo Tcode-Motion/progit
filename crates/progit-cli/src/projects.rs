@@ -71,6 +71,7 @@ pub fn cmd_project_add(
         local_path: repo_root.display().to_string(),
         remote_url: repo_status.primary_remote_url().map(str::to_string),
         default_branch: repo_status.branch.clone(),
+        ..NewProject::default()
     })?;
 
     if json {

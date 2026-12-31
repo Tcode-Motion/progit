@@ -9,12 +9,14 @@ import {
   ActivityRecord, DoctorDto, FolderInspection, GhStatus, ProGitConfig, ProjectRecord,
   StorageSummary, UpdateCheckResult, VaultStatus, api, formatBytes, isTauriRuntime, pickFolder,
 } from "./lib/api";
+import { LaunchpadView } from "./views/LaunchpadView";
 import { RepositoryView } from "./views/RepositoryView";
 import { SettingsView } from "./views/SettingsView";
 
-type Section = "overview" | "projects" | "repositories" | "github" | "sync" | "backups" | "vault" | "activity" | "settings";
+type Section = "launchpad" | "overview" | "projects" | "repositories" | "github" | "sync" | "backups" | "vault" | "activity" | "settings";
 
 const NAV_ITEMS: { id: Section; label: string; icon: typeof LayoutDashboard }[] = [
+  { id: "launchpad", label: "Launchpad", icon: FolderPlus },
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "projects", label: "Projects", icon: FolderGit2 },
   { id: "repositories", label: "Repositories", icon: GitBranch },
@@ -261,6 +263,34 @@ export default function App() {
             </div>
           )}
           {error && <div className="banner err">{error}</div>}
+
+          {section === "launchpad" && (
+            <LaunchpadView
+              projects={projects}
+              onRefresh={refreshAll}
+              onSelectProject={(p, target) => {
+                setActiveProjectId(p.id);
+                setSection(target);
+              }}
+              onCloneCloud={async (p) => {
+                if (!p.remote_url) return;
+                try {
+                  await api.gitCloneAndRegister(p.remote_url, p.local_path, p.name);
+                  notify(`Cloned ${p.name}`);
+                  await refreshAll();
+                } catch (e) {
+                  setError(e instanceof Error ? e.message : String(e));
+                }
+              }}
+              onOpenFolder={async (p) => {
+                try {
+                  await api.openInExplorer(p);
+                } catch (e) {
+                  setError(e instanceof Error ? e.message : String(e));
+                }
+              }}
+            />
+          )}
 
           {section === "overview" && (
             <section>

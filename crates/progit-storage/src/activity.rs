@@ -146,7 +146,7 @@ mod tests {
             Ok(db) => db,
             Err(e) => panic!("db failed: {e}"),
         };
-        assert_eq!(db.schema_version().ok(), Some(3));
+        assert_eq!(db.schema_version().ok(), Some(4));
         assert!(db
             .record_activity(None, "sync", "success", "pushed main")
             .is_ok());

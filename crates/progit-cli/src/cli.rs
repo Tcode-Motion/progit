@@ -30,9 +30,9 @@ pub struct Cli {
     #[arg(long, global = true, value_name = "PATH")]
     pub config: Option<PathBuf>,
 
-    /// Command to execute.
+    /// Command to execute (defaults to interactive launcher when run in a terminal).
     #[command(subcommand)]
-    pub command: Commands,
+    pub command: Option<Commands>,
 }
 
 /// Top-level `pgh` subcommands (Phase 1).
@@ -107,6 +107,79 @@ pub enum Commands {
 
     /// Check for and install the latest ProGit (`pgh`) release from GitHub.
     Update(UpdateArgs),
+
+    /// Open the simple interactive numbered workspace menu (same as running `pgh` with no args).
+    Launcher,
+
+    /// Manage watched workspace folders and discover unregistered projects.
+    Workspace {
+        /// Workspace subcommand.
+        #[command(subcommand)]
+        command: WorkspaceCommand,
+    },
+
+    /// Import projects (read-only) from a `projects_registry.json` file.
+    ImportRegistry(ImportRegistryArgs),
+
+    /// Clone a cloud project and auto-restore its encrypted `.progit/` ignored files.
+    BringLocal(BringLocalArgs),
+
+    /// Backup, verify, gate-check, and safely remove a local project (keeping its cloud entry).
+    Offload(OffloadArgs),
+}
+
+/// Subcommands under `pgh workspace`.
+#[derive(Debug, Subcommand)]
+pub enum WorkspaceCommand {
+    /// Add a watched workspace root folder (e.g. your Documents directory).
+    AddRoot(WorkspaceRootArgs),
+    /// Scan watched workspace roots for unregistered folders.
+    Scan(WorkspaceScanArgs),
+}
+
+/// Arguments for `pgh workspace add-root`.
+#[derive(Debug, Args)]
+pub struct WorkspaceRootArgs {
+    /// Path to an existing directory containing project folders.
+    pub path: PathBuf,
+}
+
+/// Arguments for `pgh workspace scan`.
+#[derive(Debug, Args)]
+pub struct WorkspaceScanArgs {
+    /// Optional explicit root folder to scan.
+    #[arg(long)]
+    pub root: Option<PathBuf>,
+}
+
+/// Arguments for `pgh import-registry`.
+#[derive(Debug, Args)]
+pub struct ImportRegistryArgs {
+    /// Path to `projects_registry.json`.
+    pub file: PathBuf,
+    /// Optional workspace root folder (defaults to parent directory of the JSON file).
+    #[arg(long)]
+    pub root: Option<PathBuf>,
+}
+
+/// Arguments for `pgh bring-local`.
+#[derive(Debug, Args)]
+pub struct BringLocalArgs {
+    /// Registered project UUID or name.
+    pub project: String,
+    /// Optional destination path override.
+    #[arg(long)]
+    pub dest: Option<PathBuf>,
+}
+
+/// Arguments for `pgh offload`.
+#[derive(Debug, Args)]
+pub struct OffloadArgs {
+    /// Registered project UUID or name.
+    pub project: String,
+    /// Skip interactive confirmation AFTER all deletion-gate checks pass.
+    #[arg(long)]
+    pub yes: bool,
 }
 
 /// Arguments for `pgh update`.

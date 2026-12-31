@@ -59,6 +59,11 @@ export interface ProjectRecord {
   remote_url?: string | null;
   default_branch?: string | null;
   last_backup_at?: string | null;
+  app_name?: string | null;
+  description?: string | null;
+  visibility?: string | null;
+  project_group?: "main" | "archived";
+  location_state?: "local" | "cloud";
   created_at: string;
   updated_at: string;
 }

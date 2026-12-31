@@ -7,11 +7,12 @@
 
 mod cli;
 mod doctor;
+mod launcher;
 mod logging;
 mod projects;
 mod vault_cmds;
 
-use std::io::{self, Write};
+use std::io::{self, IsTerminal, Write};
 use std::process::ExitCode as ProcessExitCode;
 
 use anyhow::Result;
@@ -39,9 +40,13 @@ use progit_storage::Database;
 
 use crate::cli::{
     Cli, Commands, ConfigCommand, GitCommand, GithubCommand, IgnoredCommand, ProjectCommand,
-    SetupCommand, VaultCommand,
+    SetupCommand, VaultCommand, WorkspaceCommand,
 };
 use crate::doctor::{render_doctor_text, run_doctor};
+use crate::launcher::{
+    cmd_bring_local, cmd_import_registry, cmd_offload, cmd_workspace_add_root, cmd_workspace_scan,
+    run_interactive_launcher,
+};
 use crate::projects::{cmd_project_add, cmd_project_info, cmd_project_list, cmd_project_remove};
 use crate::vault_cmds::{
     cmd_backup, cmd_ignored_scan, cmd_restore, cmd_vault_init, cmd_vault_rotate_passphrase,
@@ -65,7 +70,7 @@ fn main() -> ProcessExitCode {
     logging::init_logging(cli.verbose, cli.quiet, &default_log_level);
 
     // Show a subtle one-line notice to stderr if a newer release is known (never on --json/--quiet/update).
-    if !cli.json && !cli.quiet && !matches!(cli.command, Commands::Update(_)) {
+    if !cli.json && !cli.quiet && !matches!(cli.command, Some(Commands::Update(_))) {
         maybe_print_update_notice(&paths);
     }
 
@@ -87,7 +92,17 @@ fn resolve_paths(cli: &Cli) -> Result<AppPaths> {
 }
 
 fn dispatch(cli: &Cli, paths: &AppPaths) -> Result<ExitCode> {
-    match &cli.command {
+    let Some(ref command) = cli.command else {
+        if io::stdin().is_terminal() && !cli.json {
+            return run_interactive_launcher(paths);
+        }
+        use clap::CommandFactory;
+        Cli::command().print_help()?;
+        println!();
+        return Ok(ExitCode::Success);
+    };
+
+    match command {
         Commands::Init(args) => cmd_init(paths, args.force, cli.json, cli.quiet),
         Commands::Doctor => cmd_doctor(paths, cli.json),
         Commands::Config { command } => match command {
@@ -148,6 +163,20 @@ fn dispatch(cli: &Cli, paths: &AppPaths) -> Result<ExitCode> {
         },
         Commands::Guide(args) => cmd_guide(&args.topic),
         Commands::Update(args) => cmd_update(paths, args.check, cli.json),
+        Commands::Launcher => run_interactive_launcher(paths),
+        Commands::Workspace { command } => match command {
+            WorkspaceCommand::AddRoot(args) => cmd_workspace_add_root(paths, &args.path, cli.json),
+            WorkspaceCommand::Scan(args) => {
+                cmd_workspace_scan(paths, args.root.as_deref(), cli.json)
+            }
+        },
+        Commands::ImportRegistry(args) => {
+            cmd_import_registry(paths, &args.file, args.root.as_deref(), cli.json)
+        }
+        Commands::BringLocal(args) => {
+            cmd_bring_local(paths, &args.project, args.dest.as_deref(), cli.json)
+        }
+        Commands::Offload(args) => cmd_offload(paths, &args.project, args.yes, cli.json),
     }
 }
 
